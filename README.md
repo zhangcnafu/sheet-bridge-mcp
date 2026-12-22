@@ -69,7 +69,24 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 ## 场景 Skill 怎么放
 
-按业务场景编写 Skill，按具体表格编写配置。例如“发布登记”Skill 可以服务 SD、前端等多张工作表。参考 [`examples/skills/release-registration/SKILL.md`](examples/skills/release-registration/SKILL.md)。这是模板，不会自动安装到客户端的 Skill 目录。
+正式维护的场景 Skill 放在根目录 `skills/<场景名>/SKILL.md`。目前提供 [发布登记 Skill](skills/release-registration/SKILL.md)，可以服务 SD、前端等多张工作表；具体 URL、表头和唯一键由 `config/` 管理。新增业务场景时在 `skills/` 下建立独立目录，按团队规则维护。
+
+使用时，将对应场景目录复制到客户端支持的 Skill 目录，或按客户端能力配置引用；本项目不会自动安装或加载 Skill。
+
+## 目录说明
+
+```text
+sheet-bridge-mcp/
+├─ src/sheet_bridge/  # MCP 服务、记录操作和平台适配器
+├─ config/            # 工作簿配置、表头映射和示例配置
+├─ skills/            # 正式维护的业务场景 Skill
+├─ examples/          # 示例数据、工具参数和客户端配置
+├─ scripts/           # 浏览器启动、协议与适配器联调脚本
+├─ tests/             # 自动化检查和模拟页面
+└─ docs/              # VitePress 项目文档
+```
+
+`skills/` 中的规则用于指导 Agent 完成业务流程；`examples/` 中的文件供复制、修改或离线演示；`scripts/` 中的程序用于启动和联调。各目录的文件说明和修改时机见[项目架构的目录树章节](docs/development/architecture.md)。
 
 ## 文档
 

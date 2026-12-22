@@ -129,7 +129,11 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 推荐一个业务场景一份 Skill。表格配置描述“在哪张表、有哪些列”，Skill 描述“这个业务下填什么、什么时候改状态”。同一个“发布登记”Skill 可使用 SD、前端等多张表。
 
-示例位于 `examples/skills/release-registration/SKILL.md`。将模板复制到客户端的 Skill 目录，按团队规则调整后启用；项目不会自动安装 Skill。
+正式 Skill 统一维护在根目录 `skills/<场景名>/SKILL.md`，发布登记使用 `skills/release-registration/SKILL.md`。根据团队约定在这里维护业务规则；`examples/` 只保存示例数据、调用参数和客户端配置。
+
+在客户端启用时，将 `skills/release-registration/` 整个目录复制到客户端支持的 Skill 目录，或使用客户端提供的路径引用能力。启用后可要求 Agent“使用 release-registration 登记本次发布”。客户端仍需先配置好 SheetBridge MCP；项目不会自动安装 Skill，MCP 服务也不会自行读取并执行 Skill。
+
+新增场景时在 `skills/` 下创建独立目录和 `SKILL.md`，写明适用范围、字段来源、工具顺序和业务规则。表格地址、表头、唯一键和允许值继续放在 `config/`；同一流程只更换工作簿时，优先新增或调整配置。
 
 ```text
 发布登记 Skill
