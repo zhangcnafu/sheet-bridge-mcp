@@ -23,11 +23,12 @@ sheet-bridge-mcp/
 │     ├─ local_json.py       # 离线示例适配器
 │     └─ excel_web.py        # Scrapling + Excel 可见控件适配器
 ├─ config/
-│  ├─ workbooks.toml         # 可直接运行的示例配置
-│  └─ excel-web.example.toml # Excel Online 多工作表示例
+│  ├─ workbooks.toml         # 默认离线示例配置
+│  ├─ excel-web.example.toml # Excel Online 配置模板
+│  └─ branch-version-management.local.toml # 本机实际配置，Git 忽略
 ├─ skills/
-│  └─ release-registration/
-│     └─ SKILL.md            # 正式发布登记场景规则
+│  └─ branch-version-management/
+│     └─ SKILL.md            # 正式分支及版本管理规则
 ├─ examples/
 │  ├─ workbook.json          # 本地种子数据
 │  ├─ append-task.json       # 新增工具参数示例
@@ -46,6 +47,8 @@ sheet-bridge-mcp/
 │  ├─ .vitepress/config.ts   # 两个顶部入口、侧栏和本地搜索
 │  ├─ index.md              # 文档首页
 │  ├─ getting-started.md     # 开始使用
+│  ├─ skills/
+│  │  └─ branch-version-management.md # 每个 Skill 独立使用说明
 │  └─ development/
 │     ├─ architecture.md    # 本文
 │     └─ implementation.md  # 实现逻辑
@@ -64,13 +67,15 @@ sheet-bridge-mcp/
 
 ### 2.2 config/：工作簿结构与定位
 
-`workbooks.toml` 是默认的可运行离线配置；`excel-web.example.toml` 展示 Excel Online 的多工作表配置。配置描述工作簿 URL、平台类型、工作表名称、表头映射、唯一键、必填项、允许值和扫描范围。
+`workbooks.toml` 是默认的可运行离线配置；`excel-web.example.toml` 是 Excel 网页适配器的配置模板，文件名中的 `example` 表示示例。`branch-version-management.local.toml` 是当前“分支及版本管理”的实际配置，注册 SD、MD、YIMM、前端四张工作表，使用已核对的 URL、表头、唯一键和标签。
+
+`.local.toml` 表示本地配置，已通过 `config/*.local.toml` 排除提交；克隆仓库后需要自行创建。配置描述工作簿 URL、平台类型、工作表名称、表头映射、唯一键、必填项、允许值和扫描范围。
 
 接入实际表格时，复制示例为 `config/workbooks.local.toml` 并按实际结构调整，通过 `--config` 指定。只变更表格地址、列名或状态选项时，通常调整配置即可。`config/*.local.toml` 被 Git 忽略。
 
 ### 2.3 skills/：正式业务场景规则
 
-根目录 `skills/` 保存项目正式维护的 Skill，每个场景使用独立目录和 `SKILL.md`。`skills/release-registration/SKILL.md` 负责发布登记：选择后端或前端工作表、查询重复记录、决定新增或更新、处理状态和报告结果。
+根目录 `skills/` 保存项目正式维护的 Skill，每个场景使用独立目录和 `SKILL.md`。`skills/branch-version-management/SKILL.md` 负责分支及版本管理：选择后端或前端工作表、查询重复记录、决定新增或更新、处理状态和报告结果。
 
 新增业务流程时在这里增加 Skill；同一流程可以复用到多张表。Skill 使用配置中的工作簿 ID、工作表 ID 和字段键，实际列位置交由工具解析。目录中的 Skill 需要在客户端安装或配置引用后才能使用，MCP 服务不会自动加载它们。
 
@@ -94,9 +99,9 @@ sheet-bridge-mcp/
 
 ### 2.7 docs/：VitePress 项目文档
 
-`index.md` 是文档首页，`getting-started.md` 说明安装和使用，`development/architecture.md` 解释目录、技术栈和模块边界，`development/implementation.md` 按章节说明实现逻辑。
+`index.md` 是文档首页，`getting-started.md` 说明安装和使用；`skills/` 为每个 Skill 提供独立说明页，当前有 `branch-version-management.md`。`development/architecture.md` 解释目录、技术栈和模块边界，`development/implementation.md` 按章节说明实现逻辑。
 
-`.vitepress/config.ts` 管理顶部导航、侧栏、搜索和页内目录。顶部保持“开始使用”和“开发指南”两个入口；二级和三级标题会出现在页内目录中。新增章节直接维护 Markdown，增加独立页面时同步更新侧栏。
+`.vitepress/config.ts` 管理顶部导航、侧栏、搜索和页内目录。顶部保持“开始使用”和“开发指南”两个入口，侧栏增加一级“Skills”并列出各 Skill 页面；二级和三级标题会出现在页内目录中。新增章节直接维护 Markdown，增加独立页面时同步更新侧栏。
 
 ### 2.8 根目录配置与运行时目录
 

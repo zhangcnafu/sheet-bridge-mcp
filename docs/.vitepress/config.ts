@@ -13,6 +13,9 @@ export default defineConfig({
     ],
     sidebar: [
       { text: '开始使用', items: [{ text: '安装、配置与场景 Skill', link: '/getting-started' }] },
+      { text: 'Skills', items: [
+        { text: '分支及版本管理', link: '/skills/branch-version-management' },
+      ] },
       { text: '开发指南', items: [
         { text: '项目架构', link: '/development/architecture' },
         { text: '实现逻辑', link: '/development/implementation' },

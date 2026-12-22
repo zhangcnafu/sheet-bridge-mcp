@@ -36,7 +36,11 @@ uv run sheet-bridge serve
 
 ## 连接 Excel Online
 
-1. 复制 `config/excel-web.example.toml` 为 `config/workbooks.local.toml`，填写 URL、表头和扫描范围。
+当前“分支及版本管理”使用 `config/branch-version-management.local.toml`，包含 SD、MD、YIMM、前端四张表的实际配置，已被 Git 忽略。使用方法见[分支及版本管理](docs/skills/branch-version-management.md)。
+
+接入其他工作簿时：
+
+1. 复制 `config/excel-web.example.toml` 为 `config/<场景名>.local.toml`，填写 URL、表头和扫描范围。`excel-web` 表示 Excel 网页适配器，`.example.toml` 表示配置示例，`.local.toml` 表示本地实际配置。下方命令以 `config/workbooks.local.toml` 为例。
 2. 手动运行专用浏览器启动脚本，在打开的窗口完成 Microsoft 登录：
 
    ```powershell
@@ -69,7 +73,7 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 ## 场景 Skill 怎么放
 
-正式维护的场景 Skill 放在根目录 `skills/<场景名>/SKILL.md`。目前提供 [发布登记 Skill](skills/release-registration/SKILL.md)，可以服务 SD、前端等多张工作表；具体 URL、表头和唯一键由 `config/` 管理。新增业务场景时在 `skills/` 下建立独立目录，按团队规则维护。
+正式维护的场景 Skill 放在根目录 `skills/<场景名>/SKILL.md`。目前提供 [分支及版本管理 Skill](skills/branch-version-management/SKILL.md)，可以服务 SD、MD、YIMM、前端多张工作表；具体 URL、表头和唯一键由 `config/` 管理。新增业务场景时在 `skills/` 下建立独立目录，按团队规则维护。
 
 使用时，将对应场景目录复制到客户端支持的 Skill 目录，或按客户端能力配置引用；本项目不会自动安装或加载 Skill。
 
@@ -90,7 +94,7 @@ sheet-bridge-mcp/
 
 ## 文档
 
-根目录 `docs/` 使用 VitePress，顶部只有「开始使用」和「开发指南」两个导航入口。
+根目录 `docs/` 使用 VitePress，顶部保留「开始使用」和「开发指南」两个导航入口。侧栏新增一级「Skills」，每个 Skill 独立一篇说明。
 
 ```powershell
 pnpm install
@@ -100,6 +104,7 @@ pnpm docs:preview
 ```
 
 - [开始使用](docs/getting-started.md)：配置、客户端接入、工具参数和场景 Skill。
+- [分支及版本管理](docs/skills/branch-version-management.md)：实际配置、客户端接入、字段映射和 UAT / 生产登记。
 - [项目架构](docs/development/architecture.md)：目录树、技术栈、模块职责、扩展方式。
 - [实现逻辑](docs/development/implementation.md)：按章节解释发现、查询、写入、幂等、保存校验及失败处理。
 
