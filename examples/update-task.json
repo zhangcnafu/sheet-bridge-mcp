@@ -1,0 +1,14 @@
+{
+  "workbook_id": "demo",
+  "sheet_id": "tasks",
+  "match": {
+    "title": "Read the guide"
+  },
+  "values": {
+    "status": "Done"
+  },
+  "expected": {
+    "status": "Todo"
+  },
+  "request_id": "demo-read-guide-done-v1"
+}

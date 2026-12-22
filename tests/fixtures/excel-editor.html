@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>Local Excel control fixture</title>
+<style>body{font:16px sans-serif;padding:20px}input,[contenteditable]{border:1px solid #888;padding:8px;margin:8px}table{border-collapse:collapse}td{border:1px solid #bbb;padding:8px}</style>
+<button id="SaveStatusButton" aria-label="已保存">已保存</button>
+<button role="tab" aria-label="工作表 Tasks" aria-selected="true">Tasks</button>
+<input id="FormulaBar-NameBox-input" aria-label="名称框" value="A1">
+<div id="formulaBarTextDivId_textElement" role="textbox" aria-label="formula bar" contenteditable="true"></div>
+<table id="visible-sheet"></table>
+<script>
+const key = 'sheet-bridge-browser-fixture';
+let rows = JSON.parse(localStorage.getItem(key) || '[["Title","Status","Owner","Note"],["Existing","Todo","Demo",""]]');
+let current = [0,0];
+const nameBox = document.getElementById('FormulaBar-NameBox-input');
+const formula = document.getElementById('formulaBarTextDivId_textElement');
+const status = document.getElementById('SaveStatusButton');
+function draw(){
+ const table = document.getElementById('visible-sheet'); table.replaceChildren();
+ rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td)});table.append(tr)});
+}
+function select(){
+ const match=nameBox.value.toUpperCase().match(/^([A-Z]+)([0-9]+)$/);if(!match)return;
+ let col=0;for(const ch of match[1])col=col*26+ch.charCodeAt(0)-64;
+ current=[Number(match[2])-1,col-1];nameBox.value=match[1]+match[2];
+ formula.textContent=rows[current[0]]?.[current[1]]??'';
+}
+nameBox.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();select()}});
+formula.addEventListener('keydown',event=>{
+ if(event.key!=='Enter')return;event.preventDefault();
+ while(rows.length<=current[0])rows.push([]);
+ while(rows[current[0]].length<=current[1])rows[current[0]].push('');
+ rows[current[0]][current[1]]=formula.innerText;
+ localStorage.setItem(key,JSON.stringify(rows));draw();
+ status.setAttribute('aria-label','正在保存');status.textContent='正在保存';
+ setTimeout(()=>{status.setAttribute('aria-label','已保存');status.textContent='已保存'},40);
+});
+draw();select();
+</script></html>

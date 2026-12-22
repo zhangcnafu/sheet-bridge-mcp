@@ -1,0 +1,33 @@
+# Copy to config/workbooks.local.toml and set your own workbook URL.
+# Paths are relative to this file. The configured scan window defines the managed table.
+state_dir = "../.state"
+
+[workbooks.release]
+title = "分支及版本管理"
+provider = "excel_web"
+url = "https://your-tenant.sharepoint.com/path/to/workbook"
+cdp_url = "http://127.0.0.1:9222"
+frame_selector = 'iframe[id="WacFrame_Excel_0"]'
+sheet_tab_template = "工作表 {sheet}"
+timeout_ms = 30000
+max_columns = 9
+
+[workbooks.release.sheets.sd]
+title = "SD"
+header_row = 2
+data_start_row = 3
+scan_end_row = 160
+columns = { description = "Bug/Feature 描述", priority = "优先级", owner = "负责人", branch = "分支名", status = "状态", version = "发布版本", released_at = "发布日期(GMT+8)", note = "备注" }
+key_columns = ["branch"]
+required_columns = ["description", "owner", "status"]
+allowed_values = { priority = ["HIGH", "MEDIUM", "LOW"], status = ["待开发", "开发中", "待测试", "测试未通过", "测试通过", "待发布", "合并异常", "合并完毕", "发布完毕"] }
+
+[workbooks.release.sheets.frontend]
+title = "前端"
+header_row = 2
+data_start_row = 3
+scan_end_row = 300
+columns = { description = "功能描述", priority = "优先级", page = "影响范围", version = "签入版本号", production = "生产使用", owner = "负责人", status = "状态", released_at = "发布日期(GMT+8)", note = "备注" }
+key_columns = ["page", "version"]
+required_columns = ["description", "owner", "status"]
+allowed_values = { priority = ["HIGH", "MEDIUM", "LOW"], production = ["是", "否"], status = ["待开发", "开发中 escort", "提交到 uat", "测试通过", "提交到 main", "发布完毕"] }

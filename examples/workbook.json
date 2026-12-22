@@ -1,0 +1,18 @@
+{
+  "sheets": {
+    "Tasks": [
+      [
+        "Title",
+        "Status",
+        "Owner",
+        "Note"
+      ],
+      [
+        "Try SheetBridge",
+        "Todo",
+        "Demo",
+        "This is offline example data."
+      ]
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+# Add to your Codex MCP configuration. Change the repository path for your machine.
+[mcp_servers.sheet_bridge]
+command = "uv"
+args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/workbooks.toml", "serve"]

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sheet-bridge-mcp"
+version = "0.1.0"
+description = "Configuration-driven spreadsheet operations for MCP agents."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "mcp>=2.4,<3",
+  "scrapling[fetchers]>=0.5.4,<0.6",
+  "pydantic>=2.12,<3",
+  "filelock>=3.20,<4",
+]
+
+[project.scripts]
+sheet-bridge = "sheet_bridge.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.4,<10", "ruff>=0.14,<1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sheet_bridge"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

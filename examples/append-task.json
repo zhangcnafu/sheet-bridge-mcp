@@ -1,0 +1,12 @@
+{
+  "workbook_id": "demo",
+  "sheet_id": "tasks",
+  "values": {
+    "title": "Read the guide",
+    "status": "Todo",
+    "owner": "Demo",
+    "note": "Created through a structured tool call."
+  },
+  "request_id": "demo-read-guide-v1",
+  "dry_run": false
+}

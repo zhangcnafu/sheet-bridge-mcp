@@ -1,0 +1,19 @@
+# All paths are relative to this configuration file.
+state_dir = "../.state"
+
+[workbooks.demo]
+title = "Local example workbook"
+provider = "local_json"
+data_file = "../.state/demo-workbook.json"
+seed_file = "../examples/workbook.json"
+max_columns = 4
+
+[workbooks.demo.sheets.tasks]
+title = "Tasks"
+header_row = 1
+data_start_row = 2
+scan_end_row = 50
+columns = { title = "Title", status = "Status", owner = "Owner", note = "Note" }
+key_columns = ["title"]
+required_columns = ["status"]
+allowed_values = { status = ["Todo", "In progress", "Done"] }

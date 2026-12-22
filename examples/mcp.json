@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "sheet-bridge": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "D:/dev/YMH-Ohter/sheet-bridge-mcp",
+        "run",
+        "sheet-bridge",
+        "--config",
+        "config/workbooks.toml",
+        "serve"
+      ]
+    }
+  }
+}
