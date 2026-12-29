@@ -1,130 +1,61 @@
 # SheetBridge MCP
 
-面向 AI Agent 的通用表格操作工具。使用 **Python + MCP SDK + Scrapling**，将平台操作、表格配置和业务场景 Skill 分开。
-
-```text
-用户意图 → 场景 Skill → MCP 工具 → 表格配置 → 平台适配器 → 保存与回读
-```
-
-## 能做什么
-
-| 工具 | 用途 |
-| --- | --- |
-| `list_workbooks` | 列出已配置工作簿和工作表 |
-| `inspect_workbook` | 检查真实表头，返回列映射、唯一键和允许值 |
-| `read_rows` | 按条件读取记录，返回有限行和继续读取位置 |
-| `append_record` | 检查唯一键后新增，保存并回读 |
-| `update_record` | 唯一匹配后更新，支持 expected 原值检查 |
-| `get_operation` | 查询写入状态和不确定操作的目标行 |
-
-当前适配器：`local_json`（离线示例）和 `excel_web`（Excel Online）。工具按配置的表格范围工作，不向模型返回整个页面。当前没有删除、公式写入、整表覆盖或任意网页脚本执行工具。
+SheetBridge 为 AI 客户端提供六个表格工具，支持本地 JSON 和 Excel Online。工作簿地址、表头、唯一键及允许值由 TOML 配置。应用方决定何时更新、填写什么内容，SheetBridge 负责定位、查重、保存和回读。
 
 ## 快速开始
 
-需要 Python 3.12+、[uv](https://docs.astral.sh/uv/)。文档需要 Node.js 22+ 和 pnpm。
+准备 Python 3.12+ 和 uv，在仓库根目录运行离线示例。
 
 ```powershell
-uv sync
-uv run sheet-bridge check
-uv run sheet-bridge call list_workbooks
-uv run sheet-bridge call append_record --args-file examples/append-task.json
-uv run sheet-bridge call update_record --args-file examples/update-task.json
-uv run sheet-bridge serve
+uv sync --locked
+uv run sheet-bridge --config config/workbooks.toml check
+uv run sheet-bridge --config config/workbooks.toml call list_workbooks
 ```
 
-默认使用本地示例，不连接在线账户。示例数据位于 `examples/workbook.json`；写入结果和操作日志保存在被 Git 忽略的 `.state/`。
+[安装与配置](docs/getting-started.md) · [MCP 客户端接入](docs/client.md) · [CLI 命令手册](docs/cli/index.md) · [Excel Online 接入](docs/workbooks/excel-online.md) · [系统架构](docs/development/architecture.md)
 
-## 连接 Excel Online
+## 工具速查
 
-当前“分支及版本管理”使用 `config/branch-version-management.local.toml`，包含 SD、MD、YIMM、前端四张表的实际配置，已被 Git 忽略。使用方法见[分支及版本管理](docs/skills/branch-version-management.md)。
+| 工具 | 用途 |
+| --- | --- |
+| [list_workbooks](docs/tools/list-workbooks.md) | 发现已配置的工作簿和工作表 |
+| [inspect_workbook](docs/tools/inspect-workbook.md) | 核对实际表头、字段键、允许值与扫描范围 |
+| [read_rows](docs/tools/read-rows.md) | 精确过滤，分页查询 |
+| [append_record](docs/tools/append-record.md) | 按唯一键查重后追加 |
+| [update_record](docs/tools/update-record.md) | 唯一匹配后按原值更新 |
+| [get_operation](docs/tools/get-operation.md) | 查询历史写入结果，排查中断 |
 
-接入其他工作簿时：
+查重只覆盖配置的扫描范围。在线写入可能部分完成，遇到 `OPERATION_UNCERTAIN` 时使用原 `request_id` 查询操作并回读，避免重复新增。
 
-1. 复制 `config/excel-web.example.toml` 为 `config/<场景名>.local.toml`，填写 URL、表头和扫描范围。`excel-web` 表示 Excel 网页适配器，`.example.toml` 表示配置示例，`.local.toml` 表示本地实际配置。下方命令以 `config/workbooks.local.toml` 为例。
-2. 手动运行专用浏览器启动脚本，在打开的窗口完成 Microsoft 登录：
+## 接入与 Skill
 
-   ```powershell
-   ./scripts/start-browser.ps1 -Url '你的工作簿 URL'
-   ```
-
-3. 在该浏览器中打开目标工作簿，确认可编辑。普通浏览器登录不会自动同步到专用配置目录。
-4. 先验证配置和表头：
-
-   ```powershell
-   uv run sheet-bridge --config config/workbooks.local.toml check
-   uv run sheet-bridge --config config/workbooks.local.toml serve
-   ```
-
-   MCP 客户端中调用 `inspect_workbook`，通过后再执行写入。网页界面、语言或表头不一致时需要调整配置或适配器；首次使用请在工作簿副本验证。
-
-`scripts/start-browser.ps1` 也可用 `-BrowserPath` 指定 Edge。CDP 只连接本机；登录状态留在专用浏览器，工具不导出令牌或 Cookie。
-
-## 接入 MCP 客户端
-
-Codex 配置示例见 [`examples/codex.toml`](examples/codex.toml)，通用 MCP JSON 配置见 [`examples/mcp.json`](examples/mcp.json)。修改目录和 `--config` 路径后使用。
-
-```toml
-[mcp_servers.sheet_bridge]
-command = "uv"
-args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/workbooks.toml", "serve"]
-```
-
-服务使用 stdio，日志输出到 stderr。
-
-## 场景 Skill 怎么放
-
-正式维护的场景 Skill 放在根目录 `skills/<场景名>/SKILL.md`。目前提供 [分支及版本管理 Skill](skills/branch-version-management/SKILL.md)，可以服务 SD、MD、YIMM、前端多张工作表；具体 URL、表头和唯一键由 `config/` 管理。新增业务场景时在 `skills/` 下建立独立目录，按团队规则维护。
-
-使用时，将对应场景目录复制到客户端支持的 Skill 目录，或按客户端能力配置引用；本项目不会自动安装或加载 Skill。
-
-## 目录说明
-
-```text
-sheet-bridge-mcp/
-├─ src/sheet_bridge/  # MCP 服务、记录操作和平台适配器
-├─ config/            # 工作簿配置、表头映射和示例配置
-├─ skills/            # 正式维护的业务场景 Skill
-├─ examples/          # 示例数据、工具参数和客户端配置
-├─ scripts/           # 浏览器启动、协议与适配器联调脚本
-├─ tests/             # 自动化检查和模拟页面
-└─ docs/              # VitePress 项目文档
-```
-
-`skills/` 中的规则用于指导 Agent 完成业务流程；`examples/` 中的文件供复制、修改或离线演示；`scripts/` 中的程序用于启动和联调。各目录的文件说明和修改时机见[项目架构的目录树章节](docs/development/architecture.md)。
-
-## 文档
-
-根目录 `docs/` 使用 VitePress，顶部保留「开始使用」和「开发指南」两个导航入口。侧栏新增一级「Skills」，每个 Skill 独立一篇说明。
+1. 在客户端配置 [stdio 服务](examples/codex.toml)。默认示例使用 `config/workbooks.toml`，在线工作簿需要显式指定本机配置。其他客户端可参考 [mcp.json](examples/mcp.json)。
+2. 在线使用时复制 [配置模板](config/excel-web.example.toml)，在专用浏览器完成登录。实际地址保存在 `config/*.local.toml`，不提交到 Git。一个服务可管理[多个工作簿](docs/workbooks/multiple.md)。
+3. 如需通用操作指引，可在仓库根目录为当前用户安装 [sheet-bridge Skill](skills/sheet-bridge/SKILL.md)。
 
 ```powershell
-pnpm install
+npx skills add ./skills/sheet-bridge -g -a codex -y
+npx skills list -g -a codex
+```
+
+**从旧版迁移**　分支及版本管理的登记规则由 DpackFlow 的 `skills/dpack-flow/references/excel/branch-version.md` 维护。已有 `config/branch-version-management.local.toml` 可继续使用。更换仓库内的 Skill 不会自动卸载客户端里已安装的旧副本。详见[通用表格操作](docs/skills/sheet-bridge.md)。
+
+## 文档与测试
+
+使用 Node.js 22+ 和 pnpm，在仓库根目录运行。
+
+```powershell
+pnpm install --frozen-lockfile
 pnpm docs:dev
+```
+
+开发站点为 [http://localhost:5174](http://localhost:5174)。构建后可单独启动预览。
+
+```powershell
 pnpm docs:build
 pnpm docs:preview
 ```
 
-- [开始使用](docs/getting-started.md)：配置、客户端接入、工具参数和场景 Skill。
-- [分支及版本管理](docs/skills/branch-version-management.md)：实际配置、客户端接入、字段映射和 UAT / 生产登记。
-- [项目架构](docs/development/architecture.md)：目录树、技术栈、模块职责、扩展方式。
-- [实现逻辑](docs/development/implementation.md)：按章节解释发现、查询、写入、幂等、保存校验及失败处理。
+预览站点为 [http://localhost:4174](http://localhost:4174)。同一局域网内将 `localhost` 替换为本机 IP。两个端口只用于文档。MCP 使用 stdio，浏览器 CDP 仅连接本机。
 
-## 开发检查
-
-```powershell
-uv run ruff check .
-uv run pytest
-uv run python scripts/check-mcp.py
-# 可选：用临时浏览器和本地模拟页面验证 Scrapling 适配器
-uv run python scripts/check-browser.py
-pnpm docs:build
-```
-
-## 运行边界
-
-- `scan_end_row` 是工具管理范围的明确边界。唯一键检查只覆盖这个窗口；接入时应覆盖目标表的全部记录并预留空行。
-- Excel Online 使用可见控件逐单元格操作，适合小规模登记；大表会慢，尚未实现官方 API 批量适配器。
-- 本地文件锁只协调本服务的操作，不能锁住其他协作者的浏览器。`expected` 和回读能发现一部分冲突，不提供全局原子性。
-- 发生异常时可能已写入部分单元格。服务保留 `uncertain` 记录，不能保证自动回滚；先检查目标行，不要换 ID 盲目重试。
-- 不处理登录、MFA 或验证码。需要时由用户在专用浏览器中完成。
-
-技术参考：[MCP SDK](https://py.sdk.modelcontextprotocol.io/)、[Scrapling Remote Sessions](https://scrapling.readthedocs.io/en/latest/fetching/stealthy.html#remote-sessions)、[VitePress](https://vitepress.dev/)。
+运行 `uv run pytest` 和 `uv run python scripts/check-mcp.py` 验证记录服务与 MCP 协议。[测试与验证](docs/development/testing.md)还包括本地模拟的 Excel 页面联调。

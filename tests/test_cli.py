@@ -1,0 +1,60 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def cli(tmp_path):
+    # Use the example's relative paths inside a private directory, including its journal.
+    (tmp_path / "config").mkdir()
+    (tmp_path / "examples").mkdir()
+    for name in ("config/workbooks.toml", "examples/workbook.json"):
+        shutil.copyfile(ROOT / name, tmp_path / name)
+
+    def run(*args, code=0):
+        result = subprocess.run(
+            [sys.executable, "-m", "sheet_bridge.cli", *args],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHONUTF8": "1", "SHEET_BRIDGE_CONFIG": "config/workbooks.toml"},
+            capture_output=True,
+            encoding="utf-8",
+            timeout=20,
+        )
+        assert result.returncode == code, (result.stdout, result.stderr)
+        return result.stdout
+
+    return run
+
+
+def test_check_and_call(cli):
+    result = json.loads(cli("check"))
+    assert result["ok"] and result["workbooks"][0]["id"] == "demo"
+    assert json.loads(cli("--config", "config/workbooks.toml", "call", "list_workbooks")) == result
+    args = json.dumps({"workbook_id": "demo", "sheet_id": "tasks"})
+    rows = json.loads(cli("call", "read_rows", "--args", args))
+    assert rows["rows"][0]["values"]["title"] == "Try SheetBridge"
+
+
+def test_args_file_takes_priority(cli, tmp_path):
+    path = tmp_path / "input file.json"
+    data = (ROOT / "examples/append-task.json").read_text(encoding="utf-8")
+    path.write_text(data, encoding="utf-8-sig")
+    result = json.loads(cli("call", "append_record", "--args", "{}", "--args-file", str(path)))
+    assert result["verified"] and result["row"] == 3
+
+
+def test_cli_errors_and_help(cli):
+    assert "--args-file" in cli("--config", "missing.toml", "call", "-h")
+    assert "serve" in cli("--help")
+    cli("call", "unknown_tool", code=2)
+    config = json.loads(cli("--config", "missing.toml", "check", code=1))
+    assert config["error"]["code"] == "INVALID_CONFIG"
+    args = json.loads(cli("call", "read_rows", "--args", "{", code=1))
+    assert args["error"]["code"] == "INVALID_ARGUMENTS"

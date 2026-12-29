@@ -1,60 +1,98 @@
-import argparse
 import json
 import logging
 import sys
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated
+
+import typer
 
 from sheet_bridge.config import load_settings
 from sheet_bridge.errors import BridgeError
 from sheet_bridge.service import SheetBridge
 
+app = typer.Typer(
+    help="SheetBridge MCP server and local tool runner",
+    context_settings={"help_option_names": ["-h", "--help"]},
+    add_completion=False,
+    pretty_exceptions_enable=False,
+)
 
-def main():
-    parser = argparse.ArgumentParser(description="SheetBridge MCP server and local tool runner")
-    parser.add_argument("--config", help="Workbook TOML file; defaults to SHEET_BRIDGE_CONFIG")
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("serve", help="Start the MCP server over stdio")
-    commands.add_parser("check", help="Validate configuration without opening a browser")
-    call = commands.add_parser("call", help="Call one tool using a JSON argument object")
-    call.add_argument(
-        "tool",
-        choices=[
-            "list_workbooks",
-            "inspect_workbook",
-            "read_rows",
-            "append_record",
-            "update_record",
-            "get_operation",
-        ],
-    )
-    call.add_argument("--args", default="{}", help="Tool arguments as JSON")
-    call.add_argument("--args-file", help="UTF-8 JSON argument file, useful in PowerShell")
-    args = parser.parse_args()
+
+class Tool(StrEnum):
+    LIST_WORKBOOKS = "list_workbooks"
+    INSPECT_WORKBOOK = "inspect_workbook"
+    READ_ROWS = "read_rows"
+    APPEND_RECORD = "append_record"
+    UPDATE_RECORD = "update_record"
+    GET_OPERATION = "get_operation"
+
+
+@app.callback()
+def configure(
+    ctx: typer.Context,
+    config: Annotated[
+        str | None,
+        typer.Option("--config", help="Workbook TOML file; defaults to SHEET_BRIDGE_CONFIG"),
+    ] = None,
+) -> None:
+    # Delay loading until the subcommand has parsed its arguments, including --help.
+    ctx.obj = config
+
+
+def _service(ctx: typer.Context) -> SheetBridge:
+    return SheetBridge(load_settings(ctx.obj))
+
+
+def _output(result: dict) -> None:
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result.get("ok"):
+        sys.exit(1)
+
+
+@app.command()
+def serve(ctx: typer.Context) -> None:
+    """Start the MCP server over stdio."""
+    from sheet_bridge.server import create_server
+
+    create_server(_service(ctx)).run(transport="stdio")
+
+
+@app.command()
+def check(ctx: typer.Context) -> None:
+    """Validate configuration without opening a browser."""
+    _output(_service(ctx).list_workbooks())
+
+
+@app.command()
+def call(
+    ctx: typer.Context,
+    tool: Annotated[Tool, typer.Argument(help="Tool to run")],
+    args: Annotated[str, typer.Option("--args", help="Tool arguments as JSON")] = "{}",
+    args_file: Annotated[
+        Path | None,
+        typer.Option("--args-file", help="UTF-8 JSON argument file; takes priority over --args"),
+    ] = None,
+) -> None:
+    """Call one tool using a JSON argument object."""
+    bridge = _service(ctx)
+    if args_file is not None:
+        args = args_file.read_text(encoding="utf-8-sig")
+    arguments = json.loads(args)
+    _output(getattr(bridge, tool.value)(**arguments))
+
+
+def main() -> None:
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
     try:
-        settings = load_settings(args.config)
-        bridge = SheetBridge(settings)
-        if args.command == "serve":
-            from sheet_bridge.server import create_server
-
-            create_server(bridge).run(transport="stdio")
-            return
-        if args.command == "check":
-            result = bridge.list_workbooks()
-        else:
-            if args.args_file:
-                from pathlib import Path
-
-                arguments = json.loads(Path(args.args_file).read_text(encoding="utf-8-sig"))
-            else:
-                arguments = json.loads(args.args)
-            result = getattr(bridge, args.tool)(**arguments)
+        app()
     except BridgeError as exc:
         result = exc.result()
     except (ValueError, TypeError, OSError) as exc:
         result = {"ok": False, "error": {"code": "INVALID_ARGUMENTS", "message": str(exc)}}
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    if not result.get("ok"):
-        raise SystemExit(1)
+    else:
+        return
+    _output(result)
 
 
 if __name__ == "__main__":
