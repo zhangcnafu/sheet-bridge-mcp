@@ -22,7 +22,7 @@ sheet-bridge [--config <TOML 路径>] serve
 在项目根目录手动启动离线服务，检查进程能否正常启动。
 
 ```powershell
-uv run sheet-bridge --config config/workbooks.toml serve
+uv run sheet-bridge --config config/local-json.example.toml serve
 ```
 
 进程会等待客户端发送 MCP 消息。终端没有打印工作簿列表属于正常现象，手动启动时可按 `Ctrl+C` 停止。
@@ -34,7 +34,7 @@ uv run sheet-bridge --config config/workbooks.toml serve
 ```toml
 [mcp_servers.sheet_bridge]
 command = "uv"
-args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/workbooks.toml", "serve"]
+args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/local-json.example.toml", "serve"]
 ```
 
 重新加载客户端后，调用 [`list_workbooks`](../tools/list-workbooks.md) 确认能看到 `demo` 和 `tasks`。其他客户端的配置见 [MCP 客户端接入](../client.md)。

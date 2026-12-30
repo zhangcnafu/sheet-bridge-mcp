@@ -11,7 +11,7 @@ npx skills add ./skills/sheet-bridge -g -a codex -y
 npx skills list -g -a codex
 ```
 
-在新会话中用离线工作簿做一次只读检查。
+更新通用 Skill 时重新执行安装命令。安装后，在新会话中用离线工作簿做一次只读检查。
 
 > $sheet-bridge 查看 demo 的 tasks 工作表，列出状态为 Todo 的任务和负责人，不修改数据。
 
@@ -27,8 +27,6 @@ npx skills list -g -a codex
 
 写入成功时返回工作表、行号、变化字段和请求编号。预览与历史重放会单独标明。参见[工具调用示例](../tools/index.md)。
 
-## 与 DpackFlow 配合
+<span id="与-dpackflow-配合"></span>
 
-“发布后更新分支管理文档”由 DpackFlow 识别发布范围、核对部署结果、选取状态和日期。具体规则在 DpackFlow 项目的 `skills/dpack-flow/references/excel/branch-version.md`。SheetBridge 继续管理[工作簿配置](../workbooks/excel-online.md)和通用读写。
-
-从旧版迁移时保留本机 TOML。确认 DpackFlow Skill 可用后，在客户端检查是否仍安装了旧的 `branch-version-management` 副本，避免同时使用两份业务规则。更新通用 Skill 时重新执行安装命令。
+需要按业务流程填写表格时，参见[具体业务表格操作](./business.md)。

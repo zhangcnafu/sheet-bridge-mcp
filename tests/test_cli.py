@@ -11,18 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
-def cli(tmp_path):
+def cli(tmp_path, monkeypatch):
+    monkeypatch.delenv("SHEET_BRIDGE_CONFIG", raising=False)
     # Use the example's relative paths inside a private directory, including its journal.
     (tmp_path / "config").mkdir()
     (tmp_path / "examples").mkdir()
-    for name in ("config/workbooks.toml", "examples/workbook.json"):
+    for name in ("config/local-json.example.toml", "examples/workbook.json"):
         shutil.copyfile(ROOT / name, tmp_path / name)
 
     def run(*args, code=0):
         result = subprocess.run(
             [sys.executable, "-m", "sheet_bridge.cli", *args],
             cwd=tmp_path,
-            env={**os.environ, "PYTHONUTF8": "1", "SHEET_BRIDGE_CONFIG": "config/workbooks.toml"},
+            env={**os.environ, "PYTHONUTF8": "1"},
             capture_output=True,
             encoding="utf-8",
             timeout=20,
@@ -36,10 +37,17 @@ def cli(tmp_path):
 def test_check_and_call(cli):
     result = json.loads(cli("check"))
     assert result["ok"] and result["workbooks"][0]["id"] == "demo"
-    assert json.loads(cli("--config", "config/workbooks.toml", "call", "list_workbooks")) == result
+    listing = cli("--config", "config/local-json.example.toml", "call", "list_workbooks")
+    assert json.loads(listing) == result
     args = json.dumps({"workbook_id": "demo", "sheet_id": "tasks"})
     rows = json.loads(cli("call", "read_rows", "--args", args))
     assert rows["rows"][0]["values"]["title"] == "Try SheetBridge"
+
+
+def test_config_precedence(cli, monkeypatch):
+    monkeypatch.setenv("SHEET_BRIDGE_CONFIG", "missing.toml")
+    assert json.loads(cli("check", code=1))["error"]["code"] == "INVALID_CONFIG"
+    assert json.loads(cli("--config", "config/local-json.example.toml", "check"))["ok"]
 
 
 def test_args_file_takes_priority(cli, tmp_path):

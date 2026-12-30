@@ -8,7 +8,7 @@
         "run",
         "sheet-bridge",
         "--config",
-        "config/workbooks.toml",
+        "config/local-json.example.toml",
         "serve"
       ]
     }

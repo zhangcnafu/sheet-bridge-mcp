@@ -6,6 +6,7 @@ from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
+from sheet_bridge.config import DEFAULT_CONFIG
 from sheet_bridge.server import create_server
 
 
@@ -27,7 +28,7 @@ async def main():
     root = Path(__file__).resolve().parents[1]
     command = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "sheet_bridge.cli", "--config", str(root / "config/workbooks.toml"), "serve"],
+        args=["-m", "sheet_bridge.cli", "--config", str(root / DEFAULT_CONFIG), "serve"],
         cwd=str(root),
     )
     await verify(command, "stdio")

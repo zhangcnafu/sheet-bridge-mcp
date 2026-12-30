@@ -14,7 +14,7 @@ if (-not (Test-Path $cfg)) {
 notepad $cfg
 ```
 
-以下示例假设工作簿 ID 为 `release`。已配置分支管理工作簿的电脑可以直接设置 `$cfg = 'config/branch-version-management.local.toml'`。
+以下示例假设工作簿 ID 为 `release`。已配置分支管理工作簿的电脑可以直接设置 `$cfg = 'config/branch-version.local.toml'`。
 
 ```powershell
 uv run sheet-bridge --config $cfg check

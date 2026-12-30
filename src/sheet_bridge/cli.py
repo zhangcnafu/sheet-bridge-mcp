@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from sheet_bridge.config import load_settings
+from sheet_bridge.config import DEFAULT_CONFIG, load_settings
 from sheet_bridge.errors import BridgeError
 from sheet_bridge.service import SheetBridge
 
@@ -33,7 +33,10 @@ def configure(
     ctx: typer.Context,
     config: Annotated[
         str | None,
-        typer.Option("--config", help="Workbook TOML file; defaults to SHEET_BRIDGE_CONFIG"),
+        typer.Option(
+            "--config",
+            help=f"Workbook TOML file. Defaults to SHEET_BRIDGE_CONFIG or {DEFAULT_CONFIG}.",
+        ),
     ] = None,
 ) -> None:
     # Delay loading until the subcommand has parsed its arguments, including --help.

@@ -34,9 +34,9 @@ sheet-bridge-mcp/
 │     ├─ local_json.py       # local_json → 本地 JSON 文件
 │     └─ excel_web.py        # excel_web → 浏览器中的 Excel Online
 ├─ config/
-│  ├─ workbooks.toml         # 默认离线示例配置
-│  ├─ excel-web.example.toml # Excel Online 配置模板
-│  └─ branch-version-management.local.toml # 本机实际配置，Git 忽略
+│  ├─ local-json.example.toml   # 本地 JSON 示例，默认配置
+│  ├─ excel-web.example.toml    # Excel Online 配置模板
+│  └─ branch-version.local.toml # 分支及版本管理的本机配置，Git 忽略
 ├─ skills/
 │  └─ sheet-bridge/
 │     └─ SKILL.md            # 通用读写和异常处理规则

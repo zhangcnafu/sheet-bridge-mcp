@@ -16,7 +16,7 @@
 各页的 JSON 是 MCP 工具参数，可在客户端直接传入。按上表顺序使用全新的 [`demo.tasks` 示例](../getting-started.md)即可复现返回结果。在 PowerShell 中也可以把参数保存为 UTF-8 的 `args.json`，再用 [`sheet-bridge call`](../cli/call.md) 指定工具名调用。
 
 ```powershell
-uv run sheet-bridge --config config/workbooks.toml call read_rows --args-file args.json
+uv run sheet-bridge --config config/local-json.example.toml call read_rows --args-file args.json
 ```
 
 ## 写入前后要检查什么

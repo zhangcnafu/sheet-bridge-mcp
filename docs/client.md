@@ -9,7 +9,7 @@
 ```toml
 [mcp_servers.sheet_bridge]
 command = "uv"
-args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/workbooks.toml", "serve"]
+args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/local-json.example.toml", "serve"]
 ```
 
 ## 使用 JSON 的客户端
@@ -19,7 +19,7 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
   "mcpServers": {
     "sheet_bridge": {
       "command": "uv",
-      "args": ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/workbooks.toml", "serve"]
+      "args": ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge", "--config", "config/local-json.example.toml", "serve"]
     }
   }
 }
@@ -37,4 +37,4 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 ## 切换到实际工作簿
 
-把 `--config` 后的文件改成已准备好的 `config/workbooks.local.toml` 或现有的 `config/branch-version-management.local.toml`。重启服务，检查 `list_workbooks` 返回的实际 ID。在线表还需要[启动专用浏览器](./workbooks/excel-online.md)。
+将 `--config` 指向本机工作簿配置。通用示例使用 `config/workbooks.local.toml`，分支及版本登记使用 `config/branch-version.local.toml`。重启服务，检查 `list_workbooks` 返回的实际 ID。在线表还需要[启动专用浏览器](./workbooks/excel-online.md)。

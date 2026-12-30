@@ -36,7 +36,7 @@ sheet-bridge [--config <TOML 路径>] call <工具名> [--args '<JSON>' | --args
 在项目根目录运行以下 PowerShell 命令，读取离线示例中状态为 `Todo` 的任务。
 
 ```powershell
-$cfg = 'config/workbooks.toml'
+$cfg = 'config/local-json.example.toml'
 uv run sheet-bridge --config $cfg call list_workbooks
 uv run sheet-bridge --config $cfg call inspect_workbook --args '{"workbook_id":"demo","sheet_id":"tasks"}'
 uv run sheet-bridge --config $cfg call read_rows --args '{"workbook_id":"demo","sheet_id":"tasks","filters":{"status":"Todo"}}'
@@ -47,7 +47,7 @@ uv run sheet-bridge --config $cfg call read_rows --args '{"workbook_id":"demo","
 ### 预览新增
 
 ```powershell
-uv run sheet-bridge --config config/workbooks.toml call append_record --args '{"workbook_id":"demo","sheet_id":"tasks","values":{"title":"Preview task","status":"Todo"},"request_id":"demo-preview-1","dry_run":true}'
+uv run sheet-bridge --config config/local-json.example.toml call append_record --args '{"workbook_id":"demo","sheet_id":"tasks","values":{"title":"Preview task","status":"Todo"},"request_id":"demo-preview-1","dry_run":true}'
 ```
 
 返回 `dry_run: true` 时可查看目标行和字段变化。预览不会保存记录，也不会占用新请求编号。
@@ -57,7 +57,7 @@ uv run sheet-bridge --config config/workbooks.toml call append_record --args '{"
 以下命令会修改离线工作副本。它们使用仓库自带的两个 JSON 文件，先新增 `Read the guide`，再更新为 `Done`，最后按更新请求编号查询结果。
 
 ```powershell
-$cfg = 'config/workbooks.toml'
+$cfg = 'config/local-json.example.toml'
 uv run sheet-bridge --config $cfg call append_record --args-file examples/append-task.json
 uv run sheet-bridge --config $cfg call update_record --args-file examples/update-task.json
 uv run sheet-bridge --config $cfg call get_operation --args '{"request_id":"demo-read-guide-done-v1"}'

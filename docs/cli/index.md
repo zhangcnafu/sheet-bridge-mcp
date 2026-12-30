@@ -13,8 +13,8 @@
 完成[安装与配置](../getting-started.md)后，在项目根目录打开 PowerShell。下面两条命令使用仓库自带的离线示例，先检查配置，再读取工作表的实际表头。
 
 ```powershell
-uv run sheet-bridge --config config/workbooks.toml check
-uv run sheet-bridge --config config/workbooks.toml call inspect_workbook --args '{"workbook_id":"demo","sheet_id":"tasks"}'
+uv run sheet-bridge --config config/local-json.example.toml check
+uv run sheet-bridge --config config/local-json.example.toml call inspect_workbook --args '{"workbook_id":"demo","sheet_id":"tasks"}'
 ```
 
 ## 命令格式
@@ -27,7 +27,7 @@ CLI 使用 Typer 解析参数并生成帮助。文档用 `uv run` 调用项目�
 
 | 参数 | 说明 |
 | --- | --- |
-| `--config <路径>` | 可选，放在子命令前。省略时读取环境变量 `SHEET_BRIDGE_CONFIG`，未设置时使用 `config/workbooks.toml` |
+| `--config <路径>` | 可选，放在子命令前。省略时读取环境变量 `SHEET_BRIDGE_CONFIG`，未设置时使用 `config/local-json.example.toml` |
 | `<子命令>` | 必填，选择 `serve`、`check` 或 `call` |
 | `-h`、`--help` | 查看帮助。放在子命令后可查看该命令的参数 |
 

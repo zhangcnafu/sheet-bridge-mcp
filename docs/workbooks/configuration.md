@@ -4,13 +4,15 @@
 
 ## 选择配置文件
 
-启动时按 `--config`、环境变量 `SHEET_BRIDGE_CONFIG`、默认路径 `config/workbooks.toml` 的顺序选择第一个有效设置。指定的文件无效时返回 `INVALID_CONFIG`。配置文件内的相对文件路径以 TOML 所在目录为基准。
+优先使用 `--config` 指定的文件，省略时读取环境变量 `SHEET_BRIDGE_CONFIG`。两者都未设置时，默认加载 `config/local-json.example.toml`。指定的文件无效时返回 `INVALID_CONFIG`。配置文件内的相对文件路径以 TOML 所在目录为基准。
 
-| 文件 | 使用方式 |
-| --- | --- |
-| `config/workbooks.toml` | 随仓库提供的离线示例 |
-| `config/excel-web.example.toml` | 带占位地址的 Excel Online 模板 |
-| `config/*.local.toml` | 本机配置，由 Git 忽略，启动时显式指定 |
+| 文件 | 用途 | 提交 Git |
+| --- | --- | --- |
+| `config/local-json.example.toml` | 本地 JSON 示例，可直接运行 | 是 |
+| `config/excel-web.example.toml` | Excel Online 模板，复制后填写实际地址 | 是 |
+| `config/*.local.toml` | 本机实际配置，例如 `branch-version.local.toml` | 否 |
+
+`.example.toml` 用于共享示例，`.local.toml` 用于保存本机配置。使用在线工作簿时，通过 `--config` 或环境变量指定本机文件，参见 [Excel Online 接入](./excel-online.md)。
 
 ## 最小示例
 

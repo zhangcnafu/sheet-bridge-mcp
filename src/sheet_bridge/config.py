@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from sheet_bridge.errors import BridgeError
 
+DEFAULT_CONFIG = "config/local-json.example.toml"
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -91,7 +93,7 @@ class Settings(StrictModel):
 
 
 def load_settings(path: str | Path | None = None) -> Settings:
-    config_path = Path(path or os.getenv("SHEET_BRIDGE_CONFIG", "config/workbooks.toml")).resolve()
+    config_path = Path(path or os.getenv("SHEET_BRIDGE_CONFIG", DEFAULT_CONFIG)).resolve()
     try:
         with config_path.open("rb") as stream:
             settings = Settings.model_validate(tomllib.load(stream))

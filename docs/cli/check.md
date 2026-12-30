@@ -17,10 +17,10 @@ sheet-bridge [--config <TOML 路径>] check
 
 ## 调用示例
 
-在项目根目录检查离线配置。
+在项目根目录检查本地 JSON 示例。未设置 `SHEET_BRIDGE_CONFIG` 时，直接运行 `uv run sheet-bridge check` 也会加载同一份配置。
 
 ```powershell
-uv run sheet-bridge --config config/workbooks.toml check
+uv run sheet-bridge --config config/local-json.example.toml check
 ```
 
 如果已按 [Excel Online 接入](../workbooks/excel-online.md) 创建本机配置，可以在登录前先检查文件。

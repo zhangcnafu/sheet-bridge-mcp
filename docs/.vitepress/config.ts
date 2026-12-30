@@ -48,7 +48,8 @@ const sidebar = [
   {
     text: 'Skill',
     items: [
-      { text: '通用表格操作', link: '/skills/sheet-bridge' }
+      { text: '通用表格操作', link: '/skills/sheet-bridge' },
+      { text: '具体业务表格操作', link: '/skills/business' }
     ]
   },
   {
