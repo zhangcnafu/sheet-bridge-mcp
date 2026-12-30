@@ -85,9 +85,9 @@ def main():
         def do_GET(self):
             if self.path.startswith("/editor"):
                 data = fixture.read_bytes()
-            elif self.path in ("/", "/native"):
+            elif self.path in ("/", "/native", "/selection"):
                 loads.append(self.path)
-                src = "/editor?native" if self.path == "/native" else "/editor"
+                src = "/editor?" + self.path[1:]
                 data = f'<iframe id="WacFrame_Excel_0" src="{src}"></iframe>'.encode()
             else:
                 self.send_error(404)
@@ -145,10 +145,21 @@ def main():
             return result
 
         try:
-            measure("cold inspect", bridge.inspect_workbook)
+
+            def header_reads():
+                return bridge.browser.run(
+                    settings.workbooks["demo"],
+                    "Tasks",
+                    lambda s: s.name_box.evaluate("el => el.ownerDocument.defaultView.headerReads"),
+                )
+
+            bridge.browser.prewarm(settings.workbooks["demo"]).result(timeout=30)
+            measure("prewarmed inspect", bridge.inspect_workbook)
+            assert header_reads() == 1
             match = {"title": "Task 140"}
             found = measure("warm lookup", bridge.read_rows, match, fields=["status"])
             assert found["rows"] == [{"row": 141, "values": {"status": "Todo"}}]
+            assert header_reads() == 1  # A warm read can reuse validated column positions.
             updated = measure(
                 "verified update",
                 bridge.update_record,
@@ -158,6 +169,7 @@ def main():
                 expected={"status": "Todo"},
             )
             assert updated["verified"]
+            assert header_reads() == 2  # Writes must always read live headers.
             try:
                 bridge.update_record(
                     "demo",
@@ -216,6 +228,75 @@ def main():
             measure("last use", bridge.inspect_workbook)
             measure("reuse disabled", bridge.inspect_workbook)
             assert len(loads) == 4
+            settings.browser.keep_alive = True
+            settings.browser.idle_timeout = 60
+            settings.workbooks["demo"].url = f"http://127.0.0.1:{web.server_port}/selection"
+            result = measure(
+                "selected-range find",
+                bridge.read_rows,
+                {"title": "Task 14"},
+                fields=["title", "status"],
+            )
+            assert result["rows"] == [{"row": 15, "values": {"title": "Task 14", "status": "Todo"}}]
+            assert not bridge.read_rows("demo", "tasks", {"title": "Missing"})["rows"]
+            changed = measure(
+                "selected-range update",
+                bridge.update_record,
+                {"title": "Task 14"},
+                {"status": "Done"},
+                "selected-update",
+                expected={"status": "Todo"},
+            )
+            assert changed["verified"] and loads.count("/selection") == 1
+            items = [
+                {
+                    "match": {"title": "Task " + str(i)},
+                    "expected": {"status": "Todo"},
+                    "values": {"status": "Done"},
+                }
+                for i in range(10, 19)
+            ]
+            result = measure("split fill", bridge.batch_update_records, items, "split-fill")
+            assert result["updated"] == 8 and result["conflicts"] == 1
+            assert result["details"][0]["match"] == {"title": "Task 14"}
+            assert (
+                bridge.browser.run(
+                    settings.workbooks["demo"],
+                    "Tasks",
+                    lambda s: s.name_box.evaluate("el=>el.ownerDocument.defaultView.fills"),
+                )
+                == 2
+            )
+            rows = bridge.read_rows("demo", "tasks", {"status": "Done"}, fields=["title"])
+            assert [r["row"] for r in rows["rows"]] == list(range(11, 20))
+            result = measure(
+                "conditional fill",
+                bridge.batch_update_records,
+                filters={"status": "Done"},
+                values={"status": "Todo"},
+                request_id="by-status",
+            )
+            assert result["verified"] and result["updated"] == 9
+            tasks = settings.workbooks["demo"].sheets["tasks"]
+            tasks.scan_end_row = 20
+            result = measure(
+                "two columns",
+                bridge.batch_update_records,
+                filters={"status": "Todo", "owner": "Demo"},
+                values={"status": "Done", "owner": "Test"},
+                request_id="two-columns",
+            )
+            assert result["verified"] and result["updated"] == 19
+            assert (
+                bridge.browser.run(
+                    settings.workbooks["demo"],
+                    "Tasks",
+                    lambda s: s.name_box.evaluate("el=>el.ownerDocument.defaultView.fills"),
+                )
+                == 5
+            )
+            tasks.scan_end_row = 205
+            assert len(bridge.read_rows("demo", "tasks", {"owner": "Test"})["rows"]) == 19
             bridge.close()
             check_external_browser(settings)
         finally:

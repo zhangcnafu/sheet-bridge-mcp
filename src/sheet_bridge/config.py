@@ -58,6 +58,20 @@ class WorkbookProfile(StrictModel):
     frame_selector: str = 'iframe[id="WacFrame_Excel_0"]'
     sheet_tab_template: str = "工作表 {sheet}"
     timeout_ms: int = Field(default=30000, ge=1000, le=120000)
+    open_timeout_ms: int = Field(default=30000, ge=500, le=120000)
+    sheet_timeout_ms: int = Field(default=3000, ge=200, le=60000)
+    select_timeout_ms: int = Field(default=2000, ge=200, le=60000)
+    read_timeout_ms: int = Field(default=6000, ge=200, le=60000)
+    save_timeout_ms: int = Field(default=10000, ge=500, le=120000)
+    prewarm: bool = False
+    prewarm_sheets: list[str] = Field(default_factory=list)
+    index_cache_seconds: int = Field(default=300, ge=0, le=3600)
+    range_fill: bool = True
+    header_cache_seconds: int = Field(default=60, ge=0, le=3600)
+
+    def timeout(self, stage: str) -> int:
+        return min(self.timeout_ms, getattr(self, f"{stage}_timeout_ms"))
+
     max_columns: int = Field(default=12, ge=1, le=64)
     sheets: dict[str, SheetProfile]
 
@@ -78,6 +92,10 @@ class WorkbookProfile(StrictModel):
                 )
         elif not self.data_file or not self.seed_file:
             raise ValueError("local_json requires data_file and seed_file")
+        if not set(self.prewarm_sheets) <= self.sheets.keys():
+            raise ValueError("Unknown sheet in prewarm_sheets")
+        if len(set(self.prewarm_sheets)) != len(self.prewarm_sheets):
+            raise ValueError("Duplicate prewarm_sheets")
         if not self.sheets:
             raise ValueError("Configure at least one sheet")
         return self
@@ -86,6 +104,8 @@ class WorkbookProfile(StrictModel):
 class BrowserSettings(StrictModel):
     headless: bool = True
     keep_alive: bool = True
+    profile_dir: str | None = None
+    log_timings: bool = False
     idle_timeout: int = Field(default=1800, ge=1, le=86400)
     executable_path: str | None = None
 
@@ -115,6 +135,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
         raise BridgeError("INVALID_CONFIG", f"Cannot load workbook configuration: {exc}") from exc
     base = config_path.parent
     settings.state_dir = str((base / settings.state_dir).resolve())
+    if settings.browser.profile_dir:
+        settings.browser.profile_dir = str((base / settings.browser.profile_dir).resolve())
     for workbook in settings.workbooks.values():
         for field in ("data_file", "seed_file"):
             value = getattr(workbook, field)

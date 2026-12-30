@@ -6,6 +6,8 @@ state_dir = "../.state"
 headless = true
 keep_alive = true
 idle_timeout = 1800
+# profile_dir = "../.state/browser"  # Dedicated login profile, relative to this TOML
+log_timings = false
 
 [workbooks.release]
 title = "分支及版本管理"
@@ -16,6 +18,20 @@ url = "https://your-tenant.sharepoint.com/path/to/workbook"
 frame_selector = 'iframe[id="WacFrame_Excel_0"]'
 sheet_tab_template = "工作表 {sheet}"
 timeout_ms = 30000
+open_timeout_ms = 30000
+sheet_timeout_ms = 3000
+select_timeout_ms = 2000
+read_timeout_ms = 6000
+save_timeout_ms = 10000
+header_cache_seconds = 60
+# Start loading the workbook in the background when running serve.
+prewarm = false
+# Optional sheet IDs to preload headers and unique keys when prewarm is enabled.
+# prewarm_sheets = ["sd"]
+# Keep validated key positions in page memory. Zero disables the index.
+index_cache_seconds = 300
+# Use Excel Fill Selection for contiguous, equal single-column changes.
+range_fill = true
 max_columns = 9
 
 [workbooks.release.sheets.sd]

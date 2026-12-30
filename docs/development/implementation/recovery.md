@@ -25,7 +25,9 @@
 | --- | --- |
 | `INVALID_CONFIG`、`PROFILE_NOT_FOUND` | 核对配置路径、工作簿与工作表 ID |
 | `BROWSER_UNAVAILABLE`、`WORKBOOK_BUSY` | 核对浏览器路径、配置目录占用、CDP 端口或其他本机任务 |
-| `LOGIN_REQUIRED`、`LOGIN_OR_LAYOUT_REQUIRED` | 检查专用浏览器登录状态、编辑权限、页面语言和控件定位 |
+| `NAVIGATION_TIMEOUT`、`WORKBOOK_UNAVAILABLE` | 查看导航耗时与 HTTP 状态，确认链接有效 |
+| `CELL_SELECTION_FAILED` | 无法确认选区，检查名称框、当前标签和遮挡的对话框 |
+| `LOGIN_REQUIRED`、`SHEET_NOT_READY` | 检查专用浏览器登录状态、编辑权限、页面语言和控件定位 |
 | `HEADER_MISMATCH`、`INVALID_COLUMNS` | 核对实际表头、配置字段及 `fields` |
 | `RANGE_UNAVAILABLE`、`FIND_INCOMPLETE` | 未能确认完整区域或查找结果，先在副本核实编辑器行为 |
 | `DUPLICATE_RECORD`、`MATCH_NOT_UNIQUE` | 核对扫描范围及完整唯一键 |

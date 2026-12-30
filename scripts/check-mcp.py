@@ -42,6 +42,18 @@ async def verify(target, label):
             },
         )
         assert preview.structured_content["would_update"] == 1
+        scoped = await client.call_tool(
+            "batch_update_records",
+            {
+                "workbook_id": "demo",
+                "sheet_id": "tasks",
+                "filters": {"title": "Try SheetBridge"},
+                "values": {"status": "Done"},
+                "request_id": "scoped",
+                "dry_run": True,
+            },
+        )
+        assert scoped.structured_content["would_update"] == 1
         print(
             label,
             {"tools": [tool.name for tool in tools.tools], "result": result.structured_content},

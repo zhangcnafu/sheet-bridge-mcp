@@ -37,3 +37,39 @@ def test_browser_defaults_and_example():
     assert config.browser.idle_timeout == 1800
     assert not config.workbooks["release"].cdp_url
     assert config.workbooks["release"].sheets["sd"].dropdown_columns == ["status"]
+
+
+def test_find_block_handles_sparse_cells_and_order():
+    from sheet_bridge.adapters.excel_web.reader import range_grid
+
+    data = [["Sheet", "E5", "last"], ["Sheet", "D4", "first"]]
+    assert range_grid(data, 2, "Sheet", 4, 4, 5, 5) == [["first", ""], ["", "last"]]
+
+
+@pytest.mark.parametrize(
+    "entries,count",
+    [
+        (None, 2),
+        ([["Sheet", "D4", "value"]], 2),
+        ([["Different", "D4", "value"]], 1),
+        ([["Sheet", "D4", "a"], ["Sheet", "D4", "b"]], 2),
+        ([["Sheet", "D6", "value"]], 1),
+        ([["Sheet", "C4", "value"]], 1),
+    ],
+)
+def test_find_block_rejects_incomplete_or_wrong_selection(entries, count):
+    from sheet_bridge.adapters.excel_web.reader import range_grid
+
+    with pytest.raises(BridgeError) as err:
+        range_grid(entries, count, "Sheet", 4, 4, 5, 5)
+    assert err.value.code == "FIND_INCOMPLETE"
+
+
+def test_timeout_budget_with_old_config():
+    template = Path(__file__).resolve().parents[1] / "config/excel-web.example.toml"
+    book = load_settings(template).workbooks["release"]
+    assert book.timeout("select") == 2000
+    assert book.timeout("sheet") == 3000
+    book.timeout_ms = 1500
+    assert book.timeout("save") == 1500
+    assert book.timeout("open") == 1500

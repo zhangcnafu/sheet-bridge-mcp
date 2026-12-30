@@ -73,7 +73,9 @@ def test_documented_batch_example_and_partial_exit(cli):
         cli("call", tool, "--args-file", str(ROOT / f"examples/{filename}.json"))
     page = (ROOT / "docs/tools/batch-update-records.md").read_text(encoding="utf-8")
     samples = [json.loads(part.split("```")[0]) for part in page.split("```json")[1:]]
-    args, expected = samples
+    args, conditional, expected = samples
+    preview = json.loads(cli("call", "batch_update_records", "--args", json.dumps(conditional)))
+    assert preview["dry_run"] and preview["would_update"] == 1
 
     def batch(code=0):
         return json.loads(

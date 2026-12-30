@@ -94,16 +94,22 @@ def create_server(bridge: SheetBridge | None = None) -> MCPServer:
     async def batch_update_records(
         workbook_id: str,
         sheet_id: str,
-        updates: list[dict[str, dict[str, Scalar]]],
         request_id: str,
+        updates: list[dict[str, dict[str, Scalar]]] | None = None,
         dry_run: bool = False,
+        filters: dict[str, Scalar] | None = None,
+        values: dict[str, Scalar] | None = None,
+        max_records: int = 100,
     ) -> ToolResponse:
-        """Update 1-100 records. Each item needs match (full key), values and expected
-        (old value for every changed field). Skip conflicts. Check details and uncertain
-        results before retrying. Use a stable request_id for the whole batch."""
-        return await call(
-            service.batch_update_records, workbook_id, sheet_id, updates, request_id, dry_run
+        """Provide either updates (1-100 full keys with values and expected) or exact nonempty
+        filters plus common values. Filter mode aborts above max_records (1-500).
+        Preview with dry_run. Check conflicts and uncertain results. Reuse request_id on retry."""
+        from functools import partial
+
+        method = partial(
+            service.batch_update_records, filters=filters, values=values, max_records=max_records
         )
+        return await call(method, workbook_id, sheet_id, updates, request_id, dry_run)
 
     @server.tool()
     async def get_operation(request_id: str) -> ToolResponse:

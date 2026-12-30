@@ -36,13 +36,14 @@ function commit(value){
  rows[r][c]=value;
  localStorage.setItem(key, JSON.stringify(rows));
  saveButton.setAttribute('aria-label','正在保存');
- setTimeout(()=>saveButton.setAttribute('aria-label','已保存'),100);
+ setTimeout(()=>saveButton.setAttribute('aria-label',' 上次保存时间: 刚刚'),100);
  grid.focus();
 }
 nameBox.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();select()}};
 formula.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit(formula.innerText)}};
 grid.oncopy=e=>{
- if(location.search.includes('native'))return;
+ if (topLeft[0] === 0 && bottomRight[0]===0) window.headerReads=(window.headerReads||0)+1;
+ if(location.search.includes('native') && topLeft[0] !== bottomRight[0])return;
  const lines=[];
  for(let r=topLeft[0];r<=bottomRight[0];r++){
   const values=[];
@@ -65,5 +66,58 @@ dialog.querySelector('button').onclick=()=>{
  const found=rows.flatMap((row,i)=>row[0].includes(value)?['Tasks\nA'+(i+1)+'\n'+row[0]]:[]);
  results.innerText='找到的结果('+found.length+')\n'+found.join('\n');
 };
+// Exercise the selection-scoped Excel UI separately from private copy and legacy Find.
+if (location.search.includes('selection')) {
+  grid.id='gridKeyboardContentEditable_textElement';
+  grid.addEventListener('keydown',e=>{
+    if(e.key==='F2'){
+      e.preventDefault();
+      grid.blur();
+      grid.contentEditable='true';
+      grid.innerText=rows[topLeft[0]][topLeft[1]];
+      grid.focus();
+    }
+    if(e.key==='Enter' && e.ctrlKey && grid.isContentEditable){
+      e.preventDefault();
+      const value=grid.innerText;
+      grid.contentEditable='false';
+      for(let i=topLeft[0];i<=bottomRight[0];i++)rows[i][topLeft[1]]=value;
+      commit(value);
+      window.fills=(window.fills||0)+1;
+    }
+  });
+  nameBox.addEventListener("keydown",e=>{if(e.key==="Enter") nameBox.value=nameBox.value.split(':')[0]});
+  const query=dialog.querySelector('input');
+  query.id='findTextId';
+  const scope=document.createElement('span');
+  scope.textContent='所选内容';
+  dialog.append(scope);
+  menu.querySelectorAll('button').forEach(b=>b.className='list-item-button');
+  query.oninput=()=>results.replaceChildren();
+  dialog.querySelector('button').onclick=()=>{
+    results.replaceChildren();
+    let count=0;
+    for(let r=topLeft[0];r<=bottomRight[0];r++){
+      for(let c=topLeft[1];c<=bottomRight[1];c++){
+        const value=rows[r]?.[c];
+        if(!value || (query.value!=='*' && !value.includes(query.value))) continue;
+        const entry=document.createElement('div');
+        entry.role='row';
+        entry.dataset.itemIndex=count++;
+        for(const text of ['Tasks',String.fromCharCode(65+c)+(r+1),value]){
+          const cell=document.createElement('div');
+          cell.role='gridcell';
+          cell.textContent=text;
+          entry.append(cell);
+        }
+        results.append(entry);
+      }
+    }
+    const label=document.createElement('div');
+    label.textContent=count?'找到的结果('+count+')':'找不到您正在搜索的数据';
+    if(!count) label.role='alert';
+    results.prepend(label);
+  };
+}
 select();
 </script></html>

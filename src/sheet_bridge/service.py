@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -10,11 +11,13 @@ from filelock import FileLock, Timeout
 
 from sheet_bridge.adapters.base import SheetSession
 from sheet_bridge.adapters.excel_web import BrowserManager
+from sheet_bridge.adapters.excel_web.timing import timed
 from sheet_bridge.adapters.local_json import open_json_sheet
 from sheet_bridge.batch import run_batch
 from sheet_bridge.config import Settings, SheetProfile
 from sheet_bridge.errors import BridgeError
 from sheet_bridge.journal import Journal
+from sheet_bridge.key_index import locate_keys
 
 Scalar = str | int | float | bool | None
 
@@ -66,7 +69,30 @@ class SheetBridge:
             ],
         }
 
-    def _with_sheet(self, workbook_id: str, sheet_id: str, operation):
+    def prewarm(self):
+        """Return futures for callers that want to measure or wait for warmup."""
+        jobs = []
+        if not self.settings.browser.keep_alive:
+            return jobs
+        for workbook_id, book in self.settings.workbooks.items():
+            if book.provider != "excel_web" or not book.prewarm:
+                continue
+            if not book.prewarm_sheets:
+                jobs.append(self.browser.prewarm(book))
+            for sheet_id in book.prewarm_sheets:
+                jobs.append(self._with_sheet(workbook_id, sheet_id, self._prime, preload=True))
+        return jobs
+
+    def _prime(self, session, profile, columns):
+        if (
+            session.workbook.index_cache_seconds
+            and profile.scan_end_row - profile.data_start_row < 10000
+        ):
+            locate_keys(self, session, profile, columns)
+
+    def _with_sheet(
+        self, workbook_id: str, sheet_id: str, operation, *, allow_cache=False, preload=False
+    ):
         try:
             workbook = self.settings.workbooks[workbook_id]
             profile = workbook.sheets[sheet_id]
@@ -74,21 +100,50 @@ class SheetBridge:
             raise BridgeError("PROFILE_NOT_FOUND", "Unknown workbook_id or sheet_id") from exc
 
         def run(session):
-            headers = session.read_range(
-                profile.header_row, 1, profile.header_row, workbook.max_columns
-            )[0]
-            columns = {}
-            for key, label in profile.columns.items():
-                matches = [i + 1 for i, header in enumerate(headers) if header.strip() == label]
-                if len(matches) != 1:
-                    raise BridgeError(
-                        "HEADER_MISMATCH", f"Expected exactly one column labelled {label!r}"
-                    )
-                columns[key] = matches[0]
+            cache = getattr(session, "header_cache", None)
+            signature = (
+                profile.title,
+                profile.header_row,
+                workbook.max_columns,
+                tuple(profile.columns.items()),
+            )
+            cached = cache.get(signature) if cache is not None and allow_cache else None
+            if cached and workbook.header_cache_seconds and time.monotonic() < cached[0]:
+                with timed(self.settings.browser.log_timings, "header_hit"):
+                    columns = cached[1].copy()
+                    session.reused_headers = True
+            else:
+                with timed(self.settings.browser.log_timings, "headers"):
+                    headers = session.read_range(
+                        profile.header_row, 1, profile.header_row, workbook.max_columns
+                    )[0]
+                    columns = {}
+                    for key, label in profile.columns.items():
+                        matches = [
+                            i + 1 for i, header in enumerate(headers) if header.strip() == label
+                        ]
+                        if len(matches) != 1:
+                            raise BridgeError(
+                                "HEADER_MISMATCH", f"Expected exactly one column labelled {label!r}"
+                            )
+                        columns[key] = matches[0]
+                    if cache is not None and workbook.header_cache_seconds:
+                        cache[signature] = (
+                            time.monotonic() + workbook.header_cache_seconds,
+                            columns.copy(),
+                        )
             if workbook.provider == "excel_web":
                 session.dropdown_columns = {columns[k] for k in profile.dropdown_columns}
-            return operation(session, profile, columns)
+            result = operation(session, profile, columns)
+            if workbook.provider == "excel_web" and isinstance(result, dict):
+                if result.get("action") == "append" or set(result.get("changed_columns", ())) & set(
+                    profile.key_columns
+                ):
+                    session.key_indexes.clear()
+            return result
 
+        if preload:
+            return self.browser.prewarm(workbook, profile.title, run)
         try:
             with FileLock(str(self.state_dir / f"{workbook_id}.lock"), timeout=10):
                 if workbook.provider == "excel_web":
@@ -129,6 +184,26 @@ class SheetBridge:
             cells = session.read_range(top, left, min(top + 255, end), right)
             yield from enumerate(cells, top)
 
+    @staticmethod
+    def _candidate_rows(session, columns, hits):
+        """Coalesce sorted positions, bounding both row span and virtual result count."""
+        left, right = min(columns.values()), max(columns.values())
+        i = 0
+        while i < len(hits):
+            j = i + 1
+            while (
+                j < len(hits)
+                and hits[j] - hits[i] < 100
+                and (hits[j] - hits[i] + 1) * (right - left + 1) <= 256
+            ):
+                j += 1
+            block = session.read_range(hits[i], left, hits[j - 1], right)
+            for row in hits[i:j]:
+                cells = block[row - hits[i]]
+                values = {k: cells[c - left] for k, c in columns.items()}
+                yield row, values
+            i = j
+
     def _matching(self, session, columns, start, end, where, *, by_key=True, fields=None):
         key = next((k for k, value in where.items() if value), None)
         if not key:
@@ -141,9 +216,9 @@ class SheetBridge:
             return
 
         needed = {k: columns[k] for k in dict.fromkeys([*(fields or columns), *where])}
-        if by_key:
-            for row in session.find(columns[key], where[key], start, end):
-                values = self._row(session, needed, row)
+        if by_key or getattr(session, "is_excel", False):
+            hits = session.find(columns[key], where[key], start, end)
+            for row, values in self._candidate_rows(session, needed, hits):
                 if all(values[k] == v for k, v in where.items()):
                     yield row, values
             return
@@ -244,7 +319,7 @@ class SheetBridge:
                 "scope_end_row": profile.scan_end_row,
             }
 
-        return self._with_sheet(workbook_id, sheet_id, read)
+        return self._with_sheet(workbook_id, sheet_id, read, allow_cache=True)
 
     def append_record(
         self, workbook_id: str, sheet_id: str, values: dict, request_id: str, dry_run: bool = False
@@ -278,11 +353,25 @@ class SheetBridge:
         self,
         workbook_id: str,
         sheet_id: str,
-        updates: list[dict],
-        request_id: str,
+        updates: list[dict] | None = None,
+        request_id: str = "",
         dry_run: bool = False,
+        *,
+        filters: dict | None = None,
+        values: dict | None = None,
+        max_records: int = 100,
     ) -> dict:
-        return run_batch(self, workbook_id, sheet_id, updates, request_id, dry_run)
+        return run_batch(
+            self,
+            workbook_id,
+            sheet_id,
+            updates,
+            request_id,
+            dry_run,
+            filters=filters,
+            values=values,
+            max_records=max_records,
+        )
 
     @staticmethod
     def _request_payload(request_id, *parts):
@@ -293,6 +382,20 @@ class SheetBridge:
                 "INVALID_REQUEST_ID", "Use a stable request_id of 1 to 128 simple characters"
             )
         return json.dumps(parts, ensure_ascii=False, sort_keys=True, allow_nan=False)
+
+    @staticmethod
+    def _readback(session, read):
+        # Retry only a failed read, never a write or a mismatching value.
+        try:
+            return read()
+        except BridgeError as exc:
+            if not getattr(session, "is_excel", False) or exc.code not in {
+                "CELL_SELECTION_FAILED",
+                "FIND_INCOMPLETE",
+            }:
+                raise
+            session.ensure_sheet()
+            return read()
 
     def _apply_changes(self, session, columns, row, before, changes):
         current = before.copy()
@@ -344,12 +447,12 @@ class SheetBridge:
                 before = dict.fromkeys(columns, "")
             else:
                 keys = {k: where[k] for k in profile.key_columns}
-                targets = [r for r, _ in self._matching(session, columns, start, end, keys)]
+                targets = list(self._matching(session, columns, start, end, keys))
                 if len(targets) != 1:
                     raise BridgeError(
                         "MATCH_NOT_UNIQUE", f"Expected one record; found {len(targets)}"
                     )
-                target_row = targets[0]
+                target_row, before = targets[0]
                 new_keys = {k: normalized.get(k, v) for k, v in keys.items()}
                 if not all(new_keys.values()):
                     raise BridgeError("KEY_REQUIRED", "Unique key fields cannot be empty")
@@ -358,7 +461,10 @@ class SheetBridge:
                     for r, _ in self._matching(session, columns, start, end, new_keys)
                 ):
                     raise BridgeError("DUPLICATE_RECORD", "Updated unique key already exists")
-                before = self._row(session, columns, target_row)
+                # _matching just re-read the complete candidate. Only a key change
+                # performed another search in between.
+                if new_keys != keys:
+                    before = self._row(session, columns, target_row)
                 if not all(before[k] == v for k, v in where.items()):
                     raise BridgeError(
                         "ROW_CHANGED", "The target record changed during this operation"
@@ -385,14 +491,19 @@ class SheetBridge:
             self.journal.save(request_id, payload, "writing", pending)
             try:
                 changes = {k: normalized[k] for k in result["changed_columns"]}
-                self._apply_changes(session, columns, target_row, before, changes)
-                session.flush()
-                actual = self._row(session, columns, target_row)
+                actual = before
+                if changes:
+                    self._apply_changes(session, columns, target_row, before, changes)
+                    session.flush()
+                    actual = self._readback(
+                        session, lambda: self._row(session, columns, target_row)
+                    )
                 if actual != after:
                     raise BridgeError(
                         "READBACK_FAILED", "Saved values do not match the requested record"
                     )
             except Exception as exc:
+                pending["cause"] = exc.code if isinstance(exc, BridgeError) else "INTERNAL_ERROR"
                 self.journal.save(request_id, payload, "uncertain", pending)
                 raise BridgeError(
                     "OPERATION_UNCERTAIN",

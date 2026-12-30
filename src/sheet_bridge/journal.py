@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from sheet_bridge.errors import BridgeError
@@ -9,7 +10,7 @@ class Journal:
     def __init__(self, state_dir: Path):
         state_dir.mkdir(parents=True, exist_ok=True)
         self.path = state_dir / "operations.sqlite3"
-        with self.connect() as connection:
+        with closing(self.connect()) as connection, connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS operations "
                 "(request_id TEXT PRIMARY KEY, payload TEXT NOT NULL, status TEXT NOT NULL, "
@@ -20,7 +21,7 @@ class Journal:
         return sqlite3.connect(self.path, timeout=10)
 
     def get(self, request_id: str) -> dict | None:
-        with self.connect() as connection:
+        with closing(self.connect()) as connection, connection:
             row = connection.execute(
                 "SELECT payload, status, result FROM operations WHERE request_id = ?", (request_id,)
             ).fetchone()
@@ -45,7 +46,7 @@ class Journal:
         return {**operation["result"], "replayed": True}
 
     def save(self, request_id: str, payload: str, status: str, result: dict) -> None:
-        with self.connect() as connection:
+        with closing(self.connect()) as connection, connection:
             encoded = json.dumps(result, ensure_ascii=False)
             if status == "writing":
                 try:

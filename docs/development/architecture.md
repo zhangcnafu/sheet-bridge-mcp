@@ -27,6 +27,7 @@ sheet-bridge-mcp/
 │  ├─ server.py              # 注册七个 MCP 工具，通过 stdio 接收请求
 │  ├─ config.py              # TOML 加载、配置验证、路径解析
 │  ├─ service.py             # 包含 7 个工具方法
+│  ├─ key_index.py           # Excel 唯一键索引、实时校验与重建
 │  ├─ batch.py               # 批量定位、原值校验、回读与汇总
 │  ├─ journal.py             # SQLite 请求幂等及写入状态
 │  ├─ errors.py              # 面向调用者的稳定错误码
@@ -38,6 +39,7 @@ sheet-bridge-mcp/
 │        ├─ browser.py       # 无头浏览器、页面复用与空闲释放
 │        ├─ session.py       # 工作表选择、单元格定位、保存确认
 │        ├─ reader.py        # 区域读取与查找
+│        ├─ timing.py        # 可选的分阶段耗时日志
 │        └─ writer.py        # 公式栏和下拉菜单写入
 ├─ config/
 │  ├─ local-json.example.toml   # 本地 JSON 示例，默认配置
@@ -88,8 +90,8 @@ sheet-bridge-mcp/
 | --- | --- | --- |
 | 打开工作表 | `open_json_sheet()` 按表名打开本地副本 | `BrowserManager.run()` 复用页面，选择工作表 |
 | `read_cell()` | 按行列取值 | 定位单元格，读取公式栏 |
-| `read_range()` | 读取矩形区域 | 在页面内获取区域文本，验证行列数 |
-| `find()` | 按列精确匹配 | 批量筛选候选行，必要时使用 Excel 查找 |
+| `read_range()` | 读取矩形区域 | 按选区查找非空单元格，核验数量与坐标 |
+| `find()` | 按列精确匹配 | 在选定列查找，按完整值复核候选行 |
 | `write_cell()` | 更新内存中的单元格 | 通过公式栏或下拉菜单提交修改 |
 | `flush()` | 写入临时文件，再替换数据文件 | 等待 Excel 确认保存 |
 

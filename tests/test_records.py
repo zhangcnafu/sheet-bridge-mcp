@@ -390,3 +390,77 @@ def test_batch_uncertain_blocks_replay(bridge, monkeypatch, mode):
     if mode == "external":
         with open(bridge.settings.workbooks["demo"].data_file, encoding="utf-8") as stream:
             assert stream.read() == "external edit"
+
+
+def test_batch_preview_groups_reads_and_detects_moved_rows(bridge, monkeypatch):
+    from sheet_bridge.adapters.local_json import JsonSheetSession
+
+    bridge.append_record("demo", "tasks", {"title": "Other", "status": "Todo"}, "append")
+    original = JsonSheetSession.read_range
+    reads = []
+
+    def move(self, *coords):
+        reads.append(coords)
+        if coords == (2, 1, 3, 2):
+            self.rows[1], self.rows[2] = self.rows[2], self.rows[1]
+        return original(self, *coords)
+
+    monkeypatch.setattr(JsonSheetSession, "read_range", move)
+    preview = bridge.batch_update_records(
+        "demo", "tasks", [item("Other"), item()], "moved", dry_run=True
+    )
+    assert preview["would_update"] == 0
+    assert [d["code"] for d in preview["details"]] == ["ROW_CHANGED"] * 2
+    assert len(reads) == 4 and reads[2] == (2, 1, 3, 2)
+    assert bridge.journal.get("moved") is None
+
+
+def test_filtered_writes_preview_scope_guard_and_replay(bridge):
+    bridge.append_record("demo", "tasks", {"title": "Other", "status": "Todo"}, "append")
+    opts = dict(filters={"status": "Todo"}, values={"status": "Done"}, request_id="filter")
+
+    def run(**extra):
+        return bridge.batch_update_records("demo", "tasks", **opts, **extra)
+
+    with pytest.raises(BridgeError) as err:
+        run(max_records=1)
+    assert err.value.code == "BATCH_LIMIT_EXCEEDED" and not bridge.journal.get("filter")
+    assert run(dry_run=True)["would_update"] == 2
+    assert not bridge.journal.get("filter")
+    result = run()
+    assert result["updated"] == 2 and result["verified"]
+    assert run() == {**result, "replayed": True}
+    opts["request_id"] = "again"
+    assert run()["updated"] == 0
+    assert not bridge.read_rows("demo", "tasks", {"status": "Todo"})["rows"]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"filters": {}},
+        {"filters": {"owner": " "}},
+        {"values": {"title": "Renamed"}},
+        {"updates": [item()]},
+        {"max_records": 501},
+        {"max_records": False},
+    ],
+)
+def test_invalid_condition_is_not_a_write(bridge, extra):
+    args = {"filters": {"status": "Todo"}, "values": {"status": "Done"}, **extra}
+    with pytest.raises(BridgeError):
+        bridge.batch_update_records("demo", "tasks", request_id="bad", **args)
+    assert not bridge.journal.get("bad")
+
+
+def test_filtered_skip_duplicate_outside_filter(bridge):
+    path = bridge.settings.workbooks["demo"].seed_file
+    with open(path, encoding="utf8") as file:
+        data = json.load(file)
+    data["sheets"]["Tasks"].append(["Existing", "Done", "Another"])
+    with open(path, "w", encoding="utf8") as file:
+        json.dump(data, file)
+    result = bridge.batch_update_records(
+        "demo", "tasks", request_id="dup", filters={"status": "Todo"}, values={"status": "Done"}
+    )
+    assert result["updated"] == 0 and result["details"][0]["code"] == "MATCH_NOT_UNIQUE"

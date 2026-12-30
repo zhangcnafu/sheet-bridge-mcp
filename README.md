@@ -25,7 +25,7 @@ uv run sheet-bridge --config config/local-json.example.toml call read_rows --arg
 | [read_rows](docs/tools/read-rows.md) | 精确过滤，分页查询 |
 | [append_record](docs/tools/append-record.md) | 按唯一键查重后追加 |
 | [update_record](docs/tools/update-record.md) | 唯一匹配后按原值更新 |
-| [batch_update_records](docs/tools/batch-update-records.md) | 每批最多 100 条，核对原值并返回汇总与冲突明细 |
+| [batch_update_records](docs/tools/batch-update-records.md) | 按清单或条件更新，核对原值，连续同值分段填充并返回冲突明细 |
 | [get_operation](docs/tools/get-operation.md) | 查询历史写入结果，排查中断 |
 
 查询可使用 `fields` 只返回所需字段，详见 [Token 消耗与优化](docs/development/token-usage.md)。查重只覆盖配置的扫描范围。在线写入可能部分完成，遇到 `OPERATION_UNCERTAIN` 时使用原 `request_id` 查询操作并回读，避免重复新增。
@@ -33,7 +33,7 @@ uv run sheet-bridge --config config/local-json.example.toml call read_rows --arg
 ## MCP 客户端接入
 
 - **本地示例**　按 [Codex 配置](examples/codex.toml) 或 [通用 MCP 配置](examples/mcp.json) 设置 stdio 服务，使用[本地 JSON 示例配置](config/local-json.example.toml)验证连接。
-- **Excel Online**　复制[配置模板](config/excel-web.example.toml)到 `config/workbooks.local.toml`，填写工作簿地址和列映射，保留在本机。让客户端通过 `--config` 加载该文件，默认用无头 Chrome 复用页面。首次登录、原有 `cdp_url` 配置和空闲释放见 [Excel Online 接入](docs/workbooks/excel-online.md)。一个服务可管理[多个工作簿](docs/workbooks/multiple.md)。
+- **Excel Online**　复制[配置模板](config/excel-web.example.toml)到 `config/workbooks.local.toml`，填写工作簿地址和列映射，保留在本机。让客户端通过 `--config` 加载该文件，默认用无头 Chrome 复用页面，按选区查找匹配记录。常用表可[预热表头和唯一键](docs/workbooks/excel-online.md#常用工作簿预热)。批量更新仍会实时查重、核对原值并回读，见[四条连续记录实测](docs/development/testing.md#四条连续记录实测)。可打开[分阶段计时](docs/development/implementation/session.md#耗时诊断)排查慢查询。首次登录、原有 `cdp_url` 配置和空闲释放见 [Excel Online 接入](docs/workbooks/excel-online.md)。一个服务可管理[多个工作簿](docs/workbooks/multiple.md)。
 
 ## Skill（可选）
 

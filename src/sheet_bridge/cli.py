@@ -61,6 +61,7 @@ def serve(ctx: typer.Context) -> None:
 
     bridge = _service(ctx)
     try:
+        bridge.prewarm()
         create_server(bridge).run(transport="stdio")
     finally:
         bridge.close()
