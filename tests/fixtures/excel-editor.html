@@ -1,37 +1,69 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><title>Local Excel control fixture</title>
-<style>body{font:16px sans-serif;padding:20px}input,[contenteditable]{border:1px solid #888;padding:8px;margin:8px}table{border-collapse:collapse}td{border:1px solid #bbb;padding:8px}</style>
 <button id="SaveStatusButton" aria-label="已保存">已保存</button>
 <button role="tab" aria-label="工作表 Tasks" aria-selected="true">Tasks</button>
 <input id="FormulaBar-NameBox-input" aria-label="名称框" value="A1">
 <div id="formulaBarTextDivId_textElement" role="textbox" aria-label="formula bar" contenteditable="true"></div>
-<table id="visible-sheet"></table>
+<div id="grid" tabindex="0">Local workbook</div>
+<div role="listbox" hidden><button role="option">Done</button><button role="option">Todo</button></div>
+<dialog><input aria-label="查找"><button>查找全部</button><div id="results"></div></dialog>
 <script>
-const key = 'sheet-bridge-browser-fixture';
-let rows = JSON.parse(localStorage.getItem(key) || '[["Title","Status","Owner","Note"],["Existing","Todo","Demo",""]]');
-let current = [0,0];
-const nameBox = document.getElementById('FormulaBar-NameBox-input');
-const formula = document.getElementById('formulaBarTextDivId_textElement');
-const status = document.getElementById('SaveStatusButton');
-function draw(){
- const table = document.getElementById('visible-sheet'); table.replaceChildren();
- rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td)});table.append(tr)});
+const key = "fixture";
+const rows = JSON.parse(localStorage.getItem(key) || "null") ||
+  [["Title","Status","Owner","Note"], ...Array.from({length:200}, (_,i) =>
+    ["Task "+(i+1), "Todo", "Demo", '中文\t备注\n"'+i+'"'])];
+const nameBox = document.querySelector('input');
+const formula = document.querySelector('[contenteditable]');
+const saveButton = document.querySelector('#SaveStatusButton');
+const grid = document.querySelector('#grid');
+const menu = document.querySelector('[role=listbox]');
+const dialog = document.querySelector('dialog');
+const results = document.querySelector('#results');
+let topLeft, bottomRight;
+function parse(address) {
+ const m = /^([A-D])(\d+)$/.exec(address);
+ return [Number(m[2])-1,m[1].charCodeAt(0)-65];
 }
-function select(){
- const match=nameBox.value.toUpperCase().match(/^([A-Z]+)([0-9]+)$/);if(!match)return;
- let col=0;for(const ch of match[1])col=col*26+ch.charCodeAt(0)-64;
- current=[Number(match[2])-1,col-1];nameBox.value=match[1]+match[2];
- formula.textContent=rows[current[0]]?.[current[1]]??'';
+function select() {
+ const [start,end=start] = nameBox.value.split(':');
+ topLeft=parse(start);bottomRight=parse(end);
+ formula.textContent = rows[topLeft[0]]?.[topLeft[1]] ?? '';
+ grid.focus();
 }
-nameBox.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();select()}});
-formula.addEventListener('keydown',event=>{
- if(event.key!=='Enter')return;event.preventDefault();
- while(rows.length<=current[0])rows.push([]);
- while(rows[current[0]].length<=current[1])rows[current[0]].push('');
- rows[current[0]][current[1]]=formula.innerText;
- localStorage.setItem(key,JSON.stringify(rows));draw();
- status.setAttribute('aria-label','正在保存');status.textContent='正在保存';
- setTimeout(()=>{status.setAttribute('aria-label','已保存');status.textContent='已保存'},40);
-});
-draw();select();
+function commit(value){
+ const [r,c]=topLeft;
+ while(rows.length<=r)rows.push([]);
+ rows[r][c]=value;
+ localStorage.setItem(key, JSON.stringify(rows));
+ saveButton.setAttribute('aria-label','正在保存');
+ setTimeout(()=>saveButton.setAttribute('aria-label','已保存'),100);
+ grid.focus();
+}
+nameBox.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();select()}};
+formula.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit(formula.innerText)}};
+grid.oncopy=e=>{
+ if(location.search.includes('native'))return;
+ const lines=[];
+ for(let r=topLeft[0];r<=bottomRight[0];r++){
+  const values=[];
+  for(let c=topLeft[1];c<=bottomRight[1];c++){
+    const v=rows[r]?.[c]??'';
+    values.push(/[\n\t"]/.test(v)?'"'+v.replaceAll('"','""')+'"':v);
+  }
+  lines.push(values.join('\t'));
+ }
+ e.clipboardData.setData("text/plain",lines.join('\r\n')+'\r\n');
+ e.preventDefault();
+};
+grid.onkeydown=e=>{
+ if(e.altKey && e.key==='ArrowDown'){e.preventDefault();menu.hidden=false}
+ if(e.ctrlKey && e.key==='f'){e.preventDefault();results.textContent='';dialog.showModal()}
+};
+menu.onclick=e=>{commit(e.target.textContent);menu.hidden=true};
+dialog.querySelector('button').onclick=()=>{
+ const value=dialog.querySelector('input').value;
+ const found=rows.flatMap((row,i)=>row[0].includes(value)?['Tasks\nA'+(i+1)+'\n'+row[0]]:[]);
+ results.innerText='找到的结果('+found.length+')\n'+found.join('\n');
+};
+select();
 </script></html>

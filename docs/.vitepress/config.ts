@@ -13,7 +13,8 @@ const sidebar = [
   {
     text: '项目架构',
     items: [
-      { text: '系统架构与模块职责', link: '/development/architecture' }
+      { text: '系统架构与模块职责', link: '/development/architecture' },
+      { text: 'Token 消耗与优化', link: '/development/token-usage' }
     ]
   },
   {
@@ -55,7 +56,17 @@ const sidebar = [
   {
     text: '开发指南',
     items: [
-      { text: '实现逻辑', link: '/development/implementation' },
+      {
+        text: '实现逻辑',
+        link: '/development/implementation',
+        collapsed: false,
+        items: [
+          { text: '启动配置与浏览器会话', link: '/development/implementation/session' },
+          { text: '数据查询与快速定位', link: '/development/implementation/query' },
+          { text: '记录写入与并发控制', link: '/development/implementation/write' },
+          { text: '操作日志与异常恢复', link: '/development/implementation/recovery' }
+        ]
+      },
       { text: '平台适配器', link: '/development/adapters' },
       { text: '测试与验证', link: '/development/testing' }
     ]
@@ -93,11 +104,14 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
-      ...sidebar.map(({ text, items }) => ({
-        text,
-        link: items[0].link,
-        activeMatch: '^(' + items.map(item => item.link).join('|') + ')(?:\\.html)?$'
-      }))
+      ...sidebar.map(({ text, items }) => {
+        const pages = items.flatMap(item => 'items' in item ? [item, ...item.items] : [item])
+        return {
+          text,
+          link: pages[0].link,
+          activeMatch: '^(' + pages.map(item => item.link).join('|') + ')(?:\\.html)?$'
+        }
+      })
     ],
     sidebar,
     search: {

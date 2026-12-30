@@ -20,7 +20,7 @@ npx skills list -g -a codex
 | 请求 | 工具与判断 |
 | --- | --- |
 | 查看工作簿 | `list_workbooks` 获取 ID，`inspect_workbook` 核对结构 |
-| 按条件查记录 | `read_rows` 使用字段键过滤，按需继续分页 |
+| 按条件查记录 | `read_rows` 用 `filters` 过滤，`fields` 精简返回，按需继续分页 |
 | 新增记录 | 按完整唯一键查重，确认无匹配后用 `append_record` |
 | 修改记录 | 唯一匹配后用 `update_record`，传入 `expected` 保护原值 |
 | 核实上次操作 | `get_operation` 查询原请求，必要时回读目标行 |

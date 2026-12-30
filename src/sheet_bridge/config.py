@@ -25,6 +25,7 @@ class SheetProfile(StrictModel):
     scan_end_row: int = Field(default=100, ge=2, le=1048576)
     columns: dict[str, str]
     key_columns: list[str]
+    dropdown_columns: list[str] = Field(default_factory=list)
     required_columns: list[str] = Field(default_factory=list)
     allowed_values: dict[str, list[str]] = Field(default_factory=dict)
 
@@ -40,6 +41,8 @@ class SheetProfile(StrictModel):
             raise ValueError("key_columns must name configured columns")
         if not set(self.required_columns) <= self.columns.keys():
             raise ValueError("Unknown required_columns")
+        if not set(self.dropdown_columns) <= self.allowed_values.keys():
+            raise ValueError("dropdown_columns must have allowed_values")
         if not self.allowed_values.keys() <= self.columns.keys():
             raise ValueError("Unknown allowed_values columns")
         return self
@@ -51,7 +54,7 @@ class WorkbookProfile(StrictModel):
     url: str | None = None
     data_file: str | None = None
     seed_file: str | None = None
-    cdp_url: str = "http://127.0.0.1:9222"
+    cdp_url: str | None = None
     frame_selector: str = 'iframe[id="WacFrame_Excel_0"]'
     sheet_tab_template: str = "工作表 {sheet}"
     timeout_ms: int = Field(default=30000, ge=1000, le=120000)
@@ -65,8 +68,11 @@ class WorkbookProfile(StrictModel):
                 raise ValueError("excel_web requires an http(s) workbook URL")
             if not urlsplit(self.url).hostname:
                 raise ValueError("Workbook URL must include a hostname")
-            endpoint = urlsplit(self.cdp_url)
-            if endpoint.hostname not in {"localhost", "127.0.0.1", "::1"}:
+            endpoint = urlsplit(self.cdp_url or "")
+            if self.cdp_url and (
+                endpoint.hostname not in {"localhost", "127.0.0.1", "::1"}
+                or endpoint.scheme not in {"http", "https", "ws", "wss"}
+            ):
                 raise ValueError(
                     "Use a local CDP endpoint; remote CDP is not exposed by this server"
                 )
@@ -77,7 +83,15 @@ class WorkbookProfile(StrictModel):
         return self
 
 
+class BrowserSettings(StrictModel):
+    headless: bool = True
+    keep_alive: bool = True
+    idle_timeout: int = Field(default=1800, ge=1, le=86400)
+    executable_path: str | None = None
+
+
 class Settings(StrictModel):
+    browser: BrowserSettings = Field(default_factory=BrowserSettings)
     state_dir: str = ".state"
     workbooks: dict[str, WorkbookProfile]
 

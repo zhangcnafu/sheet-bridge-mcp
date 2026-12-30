@@ -44,6 +44,7 @@ allowed_values = { status = ["Todo", "In progress", "Done"] }
 | 参数 | 作用 |
 | --- | --- |
 | `state_dir` | 工作簿文件锁和 SQLite 写入日志目录。使用相同目录的请求共用编号空间 |
+| `[browser]` | 顶层可选配置，控制无头启动、复用和空闲时间，详见 [Excel Online 接入](./excel-online.md) |
 | `provider` | `local_json` 需要种子和数据文件。`excel_web` 需要在线 URL 与本机浏览器 |
 | `max_columns` | 从第一列起检查的列数，范围为 1～64。应覆盖整张表的有效宽度 |
 | `title` | 工作簿的显示名称或工作表的实际名称 |
@@ -52,6 +53,7 @@ allowed_values = { status = ["Todo", "In progress", "Done"] }
 | `columns` | 字段键到真实表头的映射，最多 32 个字段，表头名不能重复 |
 | `key_columns` | 一个或多个字段组成唯一键，新增查重和更新定位均使用全部字段 |
 | `required_columns` | 新增时除唯一键外必须非空的字段 |
+| `dropdown_columns` | 工作表可选数组。Excel Web 用下拉菜单写入的字段，必须有对应的 `allowed_values` |
 | `allowed_values` | 按字段限制可用值。在线下拉选项变更后需同步修改 |
 
 例如 `status = "Status"` 表示调用时传 `status`，服务在工作表上查找 `Status`。使用 [inspect_workbook](../tools/inspect-workbook.md) 核对映射结果。

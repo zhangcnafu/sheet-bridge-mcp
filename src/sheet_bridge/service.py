@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 import math
 import re
-from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
 
 from filelock import FileLock, Timeout
 
+from sheet_bridge.adapters.base import SheetSession
+from sheet_bridge.adapters.excel_web import BrowserManager
 from sheet_bridge.adapters.local_json import open_json_sheet
 from sheet_bridge.config import Settings, SheetProfile
 from sheet_bridge.errors import BridgeError
@@ -42,6 +44,10 @@ class SheetBridge:
         self.settings = settings
         self.state_dir = Path(settings.state_dir)
         self.journal = Journal(self.state_dir)
+        self.browser = BrowserManager(settings.browser, self.state_dir)
+
+    def close(self):
+        self.browser.close()
 
     def list_workbooks(self) -> dict:
         return {
@@ -59,39 +65,35 @@ class SheetBridge:
             ],
         }
 
-    @contextmanager
-    def _open(self, workbook_id: str, sheet_id: str):
+    def _with_sheet(self, workbook_id: str, sheet_id: str, operation):
         try:
             workbook = self.settings.workbooks[workbook_id]
             profile = workbook.sheets[sheet_id]
         except KeyError as exc:
             raise BridgeError("PROFILE_NOT_FOUND", "Unknown workbook_id or sheet_id") from exc
-        lock = FileLock(str(self.state_dir / f"{workbook_id}.lock"), timeout=10)
-        try:
-            with lock:
-                if workbook.provider == "local_json":
-                    adapter = open_json_sheet
-                else:
-                    from sheet_bridge.adapters.excel_web import open_excel_sheet
 
-                    adapter = open_excel_sheet
-                with adapter(workbook, profile.title) as session:
-                    headers = [
-                        session.read_cell(profile.header_row, i)
-                        for i in range(1, workbook.max_columns + 1)
-                    ]
-                    columns = {}
-                    for key, label in profile.columns.items():
-                        matches = [
-                            i + 1 for i, header in enumerate(headers) if header.strip() == label
-                        ]
-                        if len(matches) != 1:
-                            raise BridgeError(
-                                "HEADER_MISMATCH", f"Expected exactly one column labelled {label!r}"
-                            )
-                        columns[key] = matches[0]
-                    session.table_width = workbook.max_columns
-                    yield session, profile, columns
+        def run(session):
+            headers = session.read_range(
+                profile.header_row, 1, profile.header_row, workbook.max_columns
+            )[0]
+            columns = {}
+            for key, label in profile.columns.items():
+                matches = [i + 1 for i, header in enumerate(headers) if header.strip() == label]
+                if len(matches) != 1:
+                    raise BridgeError(
+                        "HEADER_MISMATCH", f"Expected exactly one column labelled {label!r}"
+                    )
+                columns[key] = matches[0]
+            if workbook.provider == "excel_web":
+                session.dropdown_columns = {columns[k] for k in profile.dropdown_columns}
+            return operation(session, profile, columns)
+
+        try:
+            with FileLock(str(self.state_dir / f"{workbook_id}.lock"), timeout=10):
+                if workbook.provider == "excel_web":
+                    return self.browser.run(workbook, profile.title, run)
+                with open_json_sheet(workbook, profile.title) as session:
+                    return run(session)
         except Timeout as exc:
             raise BridgeError(
                 "WORKBOOK_BUSY", "Another local operation is using this workbook"
@@ -115,10 +117,34 @@ class SheetBridge:
 
     @staticmethod
     def _row(session, columns: dict[str, int], row: int) -> dict:
-        return {key: session.read_cell(row, column) for key, column in columns.items()}
+        left = min(columns.values())
+        cells = session.read_range(row, left, row, max(columns.values()))[0]
+        return {key: cells[col - left] for key, col in columns.items()}
+
+    @staticmethod
+    def _blocks(session: SheetSession, start: int, end: int, left: int, right: int) -> Iterator:
+        # Bound memory and stop requesting blocks as soon as a result page is full.
+        for top in range(start, end + 1, 256):
+            cells = session.read_range(top, left, min(top + 255, end), right)
+            yield from enumerate(cells, top)
+
+    def _matching(self, session, columns, start, end, where, *, use_find=True):
+        # A nonempty exact filter can use Excel Find or a single-column batch.
+        key = next((k for k, value in where.items() if value), None)
+        if key and use_find:
+            for row in session.find(columns[key], where[key], start, end):
+                values = self._row(session, columns, row)
+                if all(values[k] == v for k, v in where.items()):
+                    yield row, values
+            return
+        left = min(columns.values())
+        for row, cells in self._blocks(session, start, end, left, max(columns.values())):
+            values = {k: cells[col - left] for k, col in columns.items()}
+            if any(values.values()) and all(values[k] == v for k, v in where.items()):
+                yield row, values
 
     def inspect_workbook(self, workbook_id: str, sheet_id: str) -> dict:
-        with self._open(workbook_id, sheet_id) as (_, profile, columns):
+        def inspect(_, profile, columns):
             return {
                 "ok": True,
                 "workbook_id": workbook_id,
@@ -132,6 +158,8 @@ class SheetBridge:
                 "scan_range": [profile.data_start_row, profile.scan_end_row],
             }
 
+        return self._with_sheet(workbook_id, sheet_id, inspect)
+
     def read_rows(
         self,
         workbook_id: str,
@@ -139,31 +167,45 @@ class SheetBridge:
         filters: dict | None = None,
         limit: int = 20,
         start_row: int | None = None,
+        fields: list[str] | None = None,
     ) -> dict:
         if not 1 <= limit <= 100:
             raise BridgeError("INVALID_LIMIT", "limit must be between 1 and 100")
-        with self._open(workbook_id, sheet_id) as (session, profile, columns):
+
+        def read(session, profile, columns):
+            if fields is not None and (
+                not isinstance(fields, list)
+                or not fields
+                or any(not isinstance(k, str) or k not in columns for k in fields)
+                or len(set(fields)) != len(fields)
+            ):
+                raise BridgeError("INVALID_COLUMNS", "fields must be distinct configured keys")
             where = self._validate_values(profile, filters) if filters else {}
             start = profile.data_start_row if start_row is None else start_row
             if not profile.data_start_row <= start <= profile.scan_end_row:
                 raise BridgeError("OUTSIDE_SCAN_RANGE", "start_row is outside the configured table")
             rows = []
             next_row = None
-            for row in range(start, profile.scan_end_row + 1):
-                values = self._row(session, columns, row)
-                if any(values.values()) and all(
-                    values[key] == value for key, value in where.items()
-                ):
-                    rows.append({"row": row, "values": values})
-                    if len(rows) >= limit:
-                        next_row = row + 1 if row < profile.scan_end_row else None
-                        break
+            end = profile.scan_end_row
+            by_key = set(profile.key_columns) <= where.keys()
+            if by_key:
+                # Prefer a discriminating key over broad filters such as status.
+                where = {k: where[k] for k in profile.key_columns} | where
+            for row, values in self._matching(session, columns, start, end, where, use_find=by_key):
+                if fields:
+                    values = {key: values[key] for key in fields}
+                rows.append({"row": row, "values": values})
+                if len(rows) >= limit:
+                    next_row = row + 1 if row < end else None
+                    break
             return {
                 "ok": True,
                 "rows": rows,
                 "next_row": next_row,
                 "scope_end_row": profile.scan_end_row,
             }
+
+        return self._with_sheet(workbook_id, sheet_id, read)
 
     def append_record(
         self, workbook_id: str, sheet_id: str, values: dict, request_id: str, dry_run: bool = False
@@ -206,10 +248,15 @@ class SheetBridge:
             sort_keys=True,
             allow_nan=False,
         )
-        with self._open(workbook_id, sheet_id) as (session, profile, columns):
-            replay = self.journal.existing(request_id, payload)
-            if replay:
+        replay = self.journal.existing(request_id, payload)
+        if replay:
+            return replay
+
+        def write(session, profile, columns):
+            # Another process may have committed the same request while we waited for the lock.
+            if replay := self.journal.existing(request_id, payload):
                 return replay
+            width = self.settings.workbooks[workbook_id].max_columns
             normalized = self._validate_values(profile, values, append=action == "append")
             where = (
                 self._validate_values(profile, match)
@@ -219,46 +266,43 @@ class SheetBridge:
             if not set(profile.key_columns) <= where.keys():
                 raise BridgeError("KEY_REQUIRED", "match must include every configured key column")
             expected_values = self._validate_values(profile, expected) if expected else {}
-            matches = []
-            scanned_rows = {}
-            last_used = profile.data_start_row - 1
-            for row in range(profile.data_start_row, profile.scan_end_row + 1):
-                row_values = self._row(session, columns, row)
-                occupied = any(row_values.values()) or any(
-                    session.read_cell(row, column)
-                    for column in range(1, session.table_width + 1)
-                    if column not in columns.values()
-                )
-                if occupied:
-                    scanned_rows[row] = row_values
-                    last_used = row
-                    if all(row_values[key] == value for key, value in where.items()):
-                        matches.append(row)
+            start, end = profile.data_start_row, profile.scan_end_row
             if action == "append":
-                if matches:
-                    raise BridgeError(
-                        "DUPLICATE_RECORD", f"Matching record already exists at rows {matches}"
-                    )
-                target_row = last_used + 1
-                if target_row > profile.scan_end_row:
+                # Include unmapped columns to avoid overwriting partially populated rows.
+                target_row = start
+                for row, cells in self._blocks(session, start, end, 1, width):
+                    if any(cells):
+                        target_row = row + 1
+                        if all(cells[columns[k] - 1] == v for k, v in where.items()):
+                            raise BridgeError(
+                                "DUPLICATE_RECORD", f"Matching record already exists at row {row}"
+                            )
+                if target_row > end:
                     raise BridgeError("SCAN_RANGE_FULL", "Expand scan_end_row before appending")
+                if any(session.read_range(target_row, 1, target_row, width)[0]):
+                    raise BridgeError("ROW_CHANGED", "The append row is no longer empty")
+                before = dict.fromkeys(columns, "")
             else:
-                if len(matches) != 1:
+                keys = {k: where[k] for k in profile.key_columns}
+                targets = [r for r, _ in self._matching(session, columns, start, end, keys)]
+                if len(targets) != 1:
                     raise BridgeError(
-                        "MATCH_NOT_UNIQUE", f"Expected one record; found {len(matches)}"
+                        "MATCH_NOT_UNIQUE", f"Expected one record; found {len(targets)}"
                     )
-                target_row = matches[0]
-            # Clear cached reads before the last check against edits from other users.
-            if hasattr(session, "cache"):
-                session.cache.clear()
-            before = self._row(session, columns, target_row)
-            if action == "append" and any(
-                session.read_cell(target_row, column)
-                for column in range(1, session.table_width + 1)
-            ):
-                raise BridgeError("ROW_CHANGED", "The append row is no longer empty")
-            if action == "update" and not all(before[key] == value for key, value in where.items()):
-                raise BridgeError("ROW_CHANGED", "The target record changed during this operation")
+                target_row = targets[0]
+                new_keys = {k: normalized.get(k, v) for k, v in keys.items()}
+                if not all(new_keys.values()):
+                    raise BridgeError("KEY_REQUIRED", "Unique key fields cannot be empty")
+                if new_keys != keys and any(
+                    r != target_row
+                    for r, _ in self._matching(session, columns, start, end, new_keys)
+                ):
+                    raise BridgeError("DUPLICATE_RECORD", "Updated unique key already exists")
+                before = self._row(session, columns, target_row)
+                if not all(before[k] == v for k, v in where.items()):
+                    raise BridgeError(
+                        "ROW_CHANGED", "The target record changed during this operation"
+                    )
             if any(before[key] != value for key, value in expected_values.items()):
                 raise BridgeError(
                     "VALUE_CONFLICT", "Current values differ from expected; nothing was written"
@@ -266,12 +310,6 @@ class SheetBridge:
             after = {**before, **normalized}
             if any(not after[key].strip() for key in profile.key_columns):
                 raise BridgeError("KEY_REQUIRED", "Unique key fields cannot be empty")
-            if action == "update" and any(
-                row != target_row
-                and all(candidate[key] == after[key] for key in profile.key_columns)
-                for row, candidate in scanned_rows.items()
-            ):
-                raise BridgeError("DUPLICATE_RECORD", "Updated unique key already exists")
             result = {
                 "ok": True,
                 "action": action,
@@ -286,8 +324,12 @@ class SheetBridge:
             pending = {**result, "ok": False, "before": before, "after": after}
             self.journal.save(request_id, payload, "writing", pending)
             try:
-                for key in result["changed_columns"]:
+                current = before.copy()
+                for index, key in enumerate(result["changed_columns"]):
+                    if index and self._row(session, columns, target_row) != current:
+                        raise BridgeError("ROW_CHANGED", "The record changed between writes")
                     session.write_cell(target_row, columns[key], normalized[key])
+                    current[key] = normalized[key]
                 session.flush()
                 actual = self._row(session, columns, target_row)
                 if actual != after:
@@ -304,6 +346,8 @@ class SheetBridge:
             result["verified"] = True
             self.journal.save(request_id, payload, "verified", result)
             return result
+
+        return self._with_sheet(workbook_id, sheet_id, write)
 
     def get_operation(self, request_id: str) -> dict:
         operation = self.journal.get(request_id)

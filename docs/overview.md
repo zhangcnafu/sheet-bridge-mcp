@@ -23,6 +23,6 @@ Agent 先确认表头和唯一键，再查找标题。找到唯一记录后，�
 
 - **业务项目**决定哪些记录满足条件。例如 DpackFlow 根据实际部署结果选择分支和发布版本。
 - **通用 Skill**指导 Agent 选择工具、核对记录和处理失败，可独立使用。已具备业务规则的客户端也可直接调用 MCP。
-- **SheetBridge**依据表格配置执行操作。`local_json` 适合离线验证，`excel_web` 使用已登录的专用浏览器操作 Excel Online。
+- **SheetBridge**依据表格配置执行操作。`local_json` 适合离线验证，`excel_web` 使用可复用的专用浏览器页面操作 Excel Online。
 
 工具仅支持配置范围内的记录查询、新增和更新。没有删除、整表覆盖或公式写入接口。参见[系统架构](./development/architecture.md)。

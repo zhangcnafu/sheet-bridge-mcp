@@ -1,13 +1,16 @@
 """Check public tool schemas over both in-memory and actual stdio transports."""
 
 import asyncio
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
-from sheet_bridge.config import DEFAULT_CONFIG
+from sheet_bridge.config import DEFAULT_CONFIG, load_settings
 from sheet_bridge.server import create_server
+from sheet_bridge.service import SheetBridge
 
 
 async def verify(target, label):
@@ -17,6 +20,11 @@ async def verify(target, label):
         assert all(tool.output_schema for tool in tools.tools)
         result = await client.call_tool("list_workbooks", {})
         assert not result.is_error and result.structured_content["ok"]
+        rows = await client.call_tool(
+            "read_rows",
+            {"workbook_id": "demo", "sheet_id": "tasks", "fields": ["title"], "limit": 1},
+        )
+        assert rows.structured_content["rows"][0]["values"] == {"title": "Try SheetBridge"}
         print(
             label,
             {"tools": [tool.name for tool in tools.tools], "result": result.structured_content},
@@ -24,14 +32,21 @@ async def verify(target, label):
 
 
 async def main():
-    await verify(create_server(), "in-memory")
     root = Path(__file__).resolve().parents[1]
-    command = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "sheet_bridge.cli", "--config", str(root / DEFAULT_CONFIG), "serve"],
-        cwd=str(root),
-    )
-    await verify(command, "stdio")
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        for name in (DEFAULT_CONFIG, "examples/workbook.json"):
+            (tmp / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(root / name, tmp / name)
+        cfg = tmp / DEFAULT_CONFIG
+        bridge = SheetBridge(load_settings(cfg))
+        await verify(create_server(bridge), "in-memory")
+        command = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "sheet_bridge.cli", "--config", str(cfg), "serve"],
+            cwd=str(tmp),
+        )
+        await verify(command, "stdio")
 
 
 if __name__ == "__main__":

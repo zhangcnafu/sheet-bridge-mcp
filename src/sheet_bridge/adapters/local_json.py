@@ -23,6 +23,15 @@ class JsonSheetSession:
         value = self.rows[row - 1][column - 1]
         return "" if value is None else str(value)
 
+    def read_range(self, top, left, bottom, right):
+        return [
+            [self.read_cell(row, col) for col in range(left, right + 1)]
+            for row in range(top, bottom + 1)
+        ]
+
+    def find(self, column, value, start, end):
+        return [r for r in range(start, end + 1) if self.read_cell(r, column) == value]
+
     def write_cell(self, row: int, column: int, value: str) -> None:
         while len(self.rows) < row:
             self.rows.append([])

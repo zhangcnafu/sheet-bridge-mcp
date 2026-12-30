@@ -1,0 +1,90 @@
+# Token 消耗与优化
+
+同一份 200 行工作簿，查询一条任务和列出全部任务，可能都要检查 200 行数据。两者传给模型的信息量却相差很大。**浏览器要做多少动作决定一部分等待时间，客户端送入模型的内容决定这部分 Token 消耗。**
+
+## 哪些操作会占用上下文
+
+| 环节 | 影响 |
+| --- | --- |
+| 模型读取 Skill、工具定义和对话 | 计入模型实际读取的上下文，取决于客户端加载方式 |
+| 模型生成 MCP 调用参数、解释结果 | 生成的内容消耗输出 Token |
+| Python 选择工作表、读取区域、筛选、保存与回读 | 在本机运行，不逐个单元格调用模型 |
+| 客户端把工具返回交给模型 | 返回的列、记录数、长备注和重复调用都会影响输入量 |
+| SQLite 保存操作日志 | 日志留在本机，查询结果送入模型时才影响上下文 |
+
+复用浏览器页面主要减少等待。要减少上下文，优先调整返回字段、查询条件、分页和调用次数。
+
+## 查询结果的 Token 实测
+
+用 `scripts/check-browser.py` 中的 200 条模拟任务还原 [read_rows](../tools/read-rows.md) 的返回内容。分别取前 100 条和仅命中第一条的结果，将 `structured_content` 序列化为紧凑的 UTF-8 JSON，再用 OpenAI `tiktoken` 的 `o200k_base` 编码计数。统计包含行号、分页信息和外层 JSON 字段。
+
+| 返回字段 | 记录数 | JSON 大小 | Token 数 |
+| --- | ---: | ---: | ---: |
+| `title`、`status`、`owner`、`note` | 100 | 10,331 字节 | 3,119 |
+| 仅 `status` | 100 | 3,849 字节 | 1,119 |
+| `title`、`status`、`owner`、`note` | 1 | 156 字节 | 50 |
+| 仅 `status` | 1 | 93 字节 | 30 |
+
+同一批 100 条记录只返回 `status` 时，响应体积缩小约 63%，**少用 2,000 个 Token，降幅约 64.1%**。只查一条时，精简字段节省 20 个 Token。对于单条更新，先按唯一键缩小结果集，再保留核对身份和原值所需的字段。
+
+## 查询并更新一个分支要多少 Token
+
+例如，将 SD 的 `hotfix/demo-stocktaking` 从「待测试」改为「测试通过」。只有一条记录匹配时，AI 只需要读到这一条记录和写入结果，表内其他分支不会进入返回内容。
+
+向 [read_rows](../tools/read-rows.md) 传入以下参数。`limit: 2` 便于发现重复分支，返回一条且 `next_row` 为空时才确认扫描范围内只有一条匹配。
+
+```json
+{
+  "workbook_id": "release",
+  "sheet_id": "sd",
+  "filters": {"branch": "hotfix/demo-stocktaking"},
+  "fields": ["branch", "status"],
+  "limit": 2
+}
+```
+
+下面两份模拟返回按相同编码分别计数。查询结果为 **39 个 Token**。
+
+```json
+{"ok":true,"rows":[{"row":141,"values":{"branch":"hotfix/demo-stocktaking","status":"待测试"}}],"next_row":null,"scope_end_row":200}
+```
+
+确认原状态后，调用 [update_record](../tools/update-record.md)，用分支名匹配记录，传入 `expected: {"status":"待测试"}`。工具内部完成定位、保存和回读。写入成功的摘要为 **42 个 Token**。
+
+```json
+{"ok":true,"action":"update","workbook_id":"release","sheet_id":"sd","row":141,"request_id":"demo-status-001","changed_columns":["status"],"verified":true}
+```
+
+**这次示例的两份返回合计 81 个 Token**。分支名、请求编号、字段内容和编码都会影响计数。这里仅统计工具返回的 JSON，整次对话还会消耗 Skill、工具定义、调用参数、客户端封装、历史上下文和模型回复等部分的 Token。
+
+## 如何减少重复调用
+
+- **目标明确**　结合 `next_row` 确认结果唯一。若状态已符合要求，直接报告当前值。
+- **需要更新**　向 [update_record](../tools/update-record.md) 传入完整唯一键、待改字段、`expected` 和稳定的请求编号。服务内部检查原值、保存并回读。正常成功无需再查整张表。
+- **已有可信原值**　若目标、规则和操作均已明确，可直接发起带 `expected` 的更新。原值过期时停止，重新核实。
+- **信息不足**　不清楚 ID 时用 `list_workbooks`，字段或选项不明时用 `inspect_workbook`。写入结果不确定时才查询 `get_operation` 并回读。节省调用时仍要保留必要的唯一性、权限和并发检查。
+
+`fields` 仅影响返回。`filters`、唯一键校验与回读仍可使用未返回的字段。默认返回全部映射字段，兼容已有客户端。
+
+## 如何复测
+
+```powershell
+uv run --locked python scripts/check-browser.py
+```
+
+查看 `100 rows JSON bytes (all/status)` 一行。脚本报告 JSON 字节数。需要计算 Token 时，可在装有 `tiktoken` 的独立环境中用下面的函数统计每份返回。参数 `result` 为反序列化后的 JSON 对象，示例中的排版和换行不参与计数。
+
+```python
+import json
+
+import tiktoken
+
+encoding = tiktoken.get_encoding("o200k_base")
+
+
+def measure(result):
+    text = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+    return len(text.encode("utf-8")), len(encoding.encode_ordinary(text))
+```
+
+若要比较实际 Token，固定模型和客户端，在独立的新会话中执行相同任务，分别记录输入、输出、缓存命中和工具调用次数。用客户端提供的用量记录比较结果，另外计时页面首次打开与后续查询。更多细节见[测试与验证](./testing.md)。

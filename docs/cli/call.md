@@ -67,4 +67,4 @@ uv run sheet-bridge --config $cfg call get_operation --args '{"request_id":"demo
 
 - 新增和更新返回 `verified: true` 表示已保存并回读核验。`replayed: true` 表示复用了历史结果，当前值需另用 `read_rows` 查询。
 - 如果返回 `OPERATION_UNCERTAIN`，先用原 `request_id` 查询日志并回读目标行，避免重复写入。
-- 命令执行失败时，结合[退出码](./index.md#在脚本中判断结果)和[错误码](../development/implementation.md#错误类别)定位问题。
+- 命令执行失败时，结合[退出码](./index.md#在脚本中判断结果)和[错误码](../development/implementation/recovery.md#错误类别)定位问题。

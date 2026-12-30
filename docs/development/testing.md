@@ -11,7 +11,7 @@ uv run pytest
 uv run python scripts/check-mcp.py
 ```
 
-`tests/test_records.py` 覆盖重复请求、重复记录、预览、原值冲突、唯一键变更、表头错误、未映射列占用和写入中断。`scripts/check-mcp.py` 检查进程内和 stdio 子进程的工具注册、参数与结构化返回。
+`tests/test_records.py` 覆盖重复请求、重复记录、预览、原值冲突、唯一键变更、表头错误、未映射列占用、并发写入、返回字段和写入中断。`scripts/check-mcp.py` 检查进程内和 stdio 子进程的工具注册、参数与结构化返回。
 
 ## 浏览器模拟
 
@@ -19,7 +19,7 @@ uv run python scripts/check-mcp.py
 uv run python scripts/check-browser.py
 ```
 
-使用临时浏览器和 `tests/fixtures/excel-editor.html` 验证名称框、公式栏、工作表选择和保存检测。默认使用 Chrome，可传入 `--browser` 指定浏览器路径。模拟测试不涉及 Microsoft 登录。实际工作簿的协作冲突和单元格类型转换需要另用副本验证。
+使用临时目录、随机本机端口和无头 Chrome，在 `tests/fixtures/excel-editor.html` 生成 200 条模拟记录。脚本不加载业务 TOML 或复用现有浏览器。检查 5 次操作只打开 1 次页面、3 次 MCP 查询仍复用页面、下拉写入、原值冲突、原生查找、空闲释放和关闭复用。另启一个随机本机端口的临时浏览器，检查外部 CDP 模式能重建已关闭的页面并保留无关标签。打印耗时及[响应字节数](./token-usage.md)，本地模拟耗时不代表线上性能。默认使用 Chrome，可传入 `--browser` 指定浏览器路径。模拟测试不涉及 Microsoft 登录。实际工作簿的协作冲突和单元格类型转换需要另用副本验证。
 
 ## 文档站
 

@@ -58,7 +58,11 @@ def serve(ctx: typer.Context) -> None:
     """Start the MCP server over stdio."""
     from sheet_bridge.server import create_server
 
-    create_server(_service(ctx)).run(transport="stdio")
+    bridge = _service(ctx)
+    try:
+        create_server(bridge).run(transport="stdio")
+    finally:
+        bridge.close()
 
 
 @app.command()
@@ -82,7 +86,10 @@ def call(
     if args_file is not None:
         args = args_file.read_text(encoding="utf-8-sig")
     arguments = json.loads(args)
-    _output(getattr(bridge, tool.value)(**arguments))
+    try:
+        _output(getattr(bridge, tool.value)(**arguments))
+    finally:
+        bridge.close()
 
 
 def main() -> None:

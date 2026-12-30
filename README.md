@@ -27,12 +27,12 @@ uv run sheet-bridge --config config/local-json.example.toml call read_rows --arg
 | [update_record](docs/tools/update-record.md) | 唯一匹配后按原值更新 |
 | [get_operation](docs/tools/get-operation.md) | 查询历史写入结果，排查中断 |
 
-查重只覆盖配置的扫描范围。在线写入可能部分完成，遇到 `OPERATION_UNCERTAIN` 时使用原 `request_id` 查询操作并回读，避免重复新增。
+查询可使用 `fields` 只返回所需字段，详见 [Token 消耗与优化](docs/development/token-usage.md)。查重只覆盖配置的扫描范围。在线写入可能部分完成，遇到 `OPERATION_UNCERTAIN` 时使用原 `request_id` 查询操作并回读，避免重复新增。
 
 ## MCP 客户端接入
 
 - **本地示例**　按 [Codex 配置](examples/codex.toml) 或 [通用 MCP 配置](examples/mcp.json) 设置 stdio 服务，使用[本地 JSON 示例配置](config/local-json.example.toml)验证连接。
-- **Excel Online**　复制[配置模板](config/excel-web.example.toml)到 `config/workbooks.local.toml`，填写工作簿地址和列映射，保留在本机。让客户端通过 `--config` 加载该文件，并在专用浏览器中登录。一个服务可管理[多个工作簿](docs/workbooks/multiple.md)。
+- **Excel Online**　复制[配置模板](config/excel-web.example.toml)到 `config/workbooks.local.toml`，填写工作簿地址和列映射，保留在本机。让客户端通过 `--config` 加载该文件，默认用无头 Chrome 复用页面。首次登录、原有 `cdp_url` 配置和空闲释放见 [Excel Online 接入](docs/workbooks/excel-online.md)。一个服务可管理[多个工作簿](docs/workbooks/multiple.md)。
 
 ## Skill（可选）
 

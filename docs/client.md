@@ -37,4 +37,4 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 ## 切换到实际工作簿
 
-将 `--config` 指向本机工作簿配置。通用示例使用 `config/workbooks.local.toml`，分支及版本登记使用 `config/branch-version.local.toml`。重启服务，检查 `list_workbooks` 返回的实际 ID。在线表还需要[启动专用浏览器](./workbooks/excel-online.md)。
+将 `--config` 指向本机工作簿配置。通用示例使用 `config/workbooks.local.toml`，分支及版本登记使用 `config/branch-version.local.toml`。重启服务，检查 `list_workbooks` 返回的实际 ID。在线表可使用[托管无头浏览器或外部连接](./workbooks/excel-online.md)。

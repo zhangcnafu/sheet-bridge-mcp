@@ -13,9 +13,9 @@ const nodes = [
   [480, 312, 296, 'service.py', '包含 6 个工具方法', 'entry'],
   [822, 312, 242, 'journal.py', 'SQLite · 写入状态', 'registry'],
   [285, 494, 312, 'local_json.py', '本地文件读写', 'adapter'],
-  [675, 494, 312, 'excel_web.py', 'Scrapling · 本机 CDP', 'adapter'],
+  [675, 494, 312, 'excel_web/', 'Playwright · 页面复用', 'adapter'],
   [285, 614, 268, 'JSON 工作簿', '离线示例与自动化测试', 'output'],
-  [675, 614, 268, 'Excel Online', '已登录的专用浏览器', 'output']
+  [675, 614, 268, 'Excel Online', '无头 Chrome 或本机 CDP', 'output']
 ]
 const arrows = [
   'M285 74 V104', 'M675 74 V104',

@@ -22,7 +22,6 @@ def create_server(bridge: SheetBridge | None = None) -> MCPServer:
 
     async def call(method, *args):
         try:
-            # A complete synchronous Scrapling session runs on one worker thread.
             result = await asyncio.to_thread(method, *args)
         except BridgeError as exc:
             result = exc.result()
@@ -51,9 +50,12 @@ def create_server(bridge: SheetBridge | None = None) -> MCPServer:
         filters: dict[str, Scalar] | None = None,
         limit: int = 20,
         start_row: int | None = None,
+        fields: list[str] | None = None,
     ) -> ToolResponse:
-        """Read bounded rows with exact AND filters. Use next_row as start_row to continue."""
-        return await call(service.read_rows, workbook_id, sheet_id, filters, limit, start_row)
+        """Filter by exact values. Use fields for projection and next_row for pagination."""
+        return await call(
+            service.read_rows, workbook_id, sheet_id, filters, limit, start_row, fields
+        )
 
     @server.tool()
     async def append_record(

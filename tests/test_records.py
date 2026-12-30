@@ -132,3 +132,92 @@ def test_partial_write_requires_inspection(bridge, monkeypatch):
     with pytest.raises(BridgeError) as replay:
         bridge.append_record("demo", "tasks", {"title": "New", "status": "Todo"}, "interrupted")
     assert replay.value.code == "OPERATION_UNCERTAIN"
+
+
+def test_projection_after_filter_preserves_pagination(bridge):
+    bridge.append_record("demo", "tasks", {"title": "Other", "status": "Todo"}, "add")
+    first = bridge.read_rows("demo", "tasks", {"status": "Todo"}, limit=1, fields=["title"])
+    assert first["rows"] == [{"row": 2, "values": {"title": "Existing"}}]
+    rest = bridge.read_rows(
+        "demo", "tasks", {"status": "Todo"}, start_row=first["next_row"], fields=["title", "owner"]
+    )
+    assert rest["rows"] == [{"row": 3, "values": {"title": "Other", "owner": ""}}]
+    assert rest["next_row"] is None
+
+
+@pytest.mark.parametrize("fields", [[], ["unknown"], ["title", "title"], "title", [1]])
+def test_invalid_projection(bridge, fields):
+    with pytest.raises(BridgeError) as error:
+        bridge.read_rows("demo", "tasks", fields=fields)
+    assert error.value.code == "INVALID_COLUMNS"
+
+
+def test_matching_key_with_more_conditions_cannot_hide_duplicates(bridge):
+    path = bridge.settings.workbooks["demo"].seed_file
+    data = json.loads(open(path, encoding="utf-8").read())
+    data["sheets"]["Tasks"].append(["Existing", "Done", "Someone", ""])
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    with pytest.raises(BridgeError) as error:
+        bridge.update_record(
+            "demo",
+            "tasks",
+            {"title": "Existing", "owner": "Demo"},
+            {"status": "Done"},
+            "must-not-update",
+        )
+    assert error.value.code == "MATCH_NOT_UNIQUE"
+
+
+def test_composite_key_and_replay_without_browser_or_file(bridge):
+    book = bridge.settings.workbooks["demo"]
+    book.sheets["tasks"].key_columns = ["title", "owner"]
+    bridge.append_record(
+        "demo", "tasks", {"title": "Existing", "owner": "Two", "status": "Todo"}, "two"
+    )
+    args = ("demo", "tasks", {"title": "Existing", "owner": "Two"}, {"status": "Done"}, "u")
+    assert bridge.update_record(*args)["row"] == 3
+    book.data_file = book.seed_file = "invalid-path"
+    assert bridge.update_record(*args)["replayed"]
+
+
+def test_simultaneous_updates_only_one_can_match_original(bridge):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def update(index):
+        try:
+            bridge.update_record(
+                "demo",
+                "tasks",
+                {"title": "Existing"},
+                {"status": "Done"},
+                f"race-{index}",
+                expected={"status": "Todo"},
+            )
+            return "success"
+        except BridgeError as exc:
+            return exc.code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(update, range(2))) == ["VALUE_CONFLICT", "success"]
+
+
+def test_change_between_two_writes_does_not_overwrite_other_user(bridge, monkeypatch):
+    from sheet_bridge.adapters.local_json import JsonSheetSession
+
+    original = JsonSheetSession.write_cell
+    calls = []
+
+    def write(self, row, column, value):
+        calls.append(column)
+        original(self, row, column, value)
+        original(self, row, 3, "Concurrent user")
+
+    monkeypatch.setattr(JsonSheetSession, "write_cell", write)
+    with pytest.raises(BridgeError) as error:
+        bridge.update_record(
+            "demo", "tasks", {"title": "Existing"}, {"status": "Done", "owner": "New"}, "between"
+        )
+    assert error.value.code == "OPERATION_UNCERTAIN"
+    assert bridge.get_operation("between")["status"] == "uncertain"
+    assert calls == [2]

@@ -13,6 +13,7 @@
   "filters": {
     "status": "Todo"
   },
+  "fields": ["title", "status"],
   "limit": 20,
   "start_row": 2
 }
@@ -25,6 +26,7 @@
 | `workbook_id` | 字符串 | 必填，配置中的工作簿 ID，例如 `demo` |
 | `sheet_id` | 字符串 | 必填，该工作簿下的工作表 ID，例如 `tasks` |
 | `filters` | 对象 | 可选，所有条件需同时精确匹配。省略或传空对象读取非空记录 |
+| `fields` | 可选字符串数组 | 仅返回指定字段，省略返回全部。不得为空、重复或包含未配置字段。筛选条件可使用未返回的列 |
 | `limit` | 整数 | 默认 20，取值 1～100，限制返回记录数 |
 | `start_row` | 整数 | 默认从 `data_start_row` 开始，续查时传上次的 `next_row` |
 
@@ -40,9 +42,7 @@
       "row": 2,
       "values": {
         "title": "Try SheetBridge",
-        "status": "Todo",
-        "owner": "Demo",
-        "note": "This is offline example data."
+        "status": "Todo"
       }
     }
   ],
@@ -53,7 +53,7 @@
 
 ## 实现方式
 
-从起始行逐行读取映射列，跳过这些列全为空的行。达到数量上限时，如范围内仍有行，返回下一个起始行。即使下一页没有匹配项，也可能需要再查一次。
+按完整唯一键查询时优先[定位候选行](../development/implementation/query.md)，其他查询分块读取并跳过映射列全空的行。先筛选，再按 `fields` 返回所需字段。达到数量上限时，如范围内仍有行，返回下一个起始行。即使下一页没有匹配项，也可能需要再查一次。
 
 ## 注意事项
 

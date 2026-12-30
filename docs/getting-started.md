@@ -58,7 +58,7 @@ uv run sheet-bridge --config $cfg call get_operation --args $request
 | 你要做什么 | 阅读指南 |
 | --- | --- |
 | 配置表头、字段映射、唯一键、允许值和扫描范围 | [配置说明](./workbooks/configuration.md) |
-| 连接 SharePoint 上的 Excel 文件，登录专用浏览器并核对工作表 | [Excel Online 接入](./workbooks/excel-online.md) |
+| 连接 SharePoint 上的 Excel 文件，配置后台浏览器并核对工作表 | [Excel Online 接入](./workbooks/excel-online.md) |
 | 在同一服务中管理多本工作簿，或给一本工作簿增加工作表 | [多工作簿与多工作表](./workbooks/multiple.md) |
 
 准备好配置后，用 `check` 验证工作簿和工作表 ID。以下示例假设本机配置文件为 `config/workbooks.local.toml`，请按实际文件名替换。

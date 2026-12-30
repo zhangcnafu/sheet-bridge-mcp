@@ -24,4 +24,4 @@ uv run sheet-bridge --config config/local-json.example.toml call read_rows --arg
 1. 用 `inspect_workbook` 确定字段键、唯一键和允许值。值支持字符串、数字、布尔值和 `null`，按单元格文本比较。`null` 表示空文本，省略字段表示保留原值。以 `=`、`+`、`-`、`@` 开头的字符串会被拒绝。
 2. 查完所有分页。新增要确认没有重复，更新要确认唯一匹配。新请求可用 `dry_run: true` 核对目标行和差异。
 3. 每次逻辑写入使用独立的 `request_id`。同一状态目录内，相同编号和相同参数的已验证请求会返回原结果并带 `replayed: true`。同一编号更换参数会触发 `REQUEST_ID_REUSED`。
-4. 失败时查看 `error.code` 和 `error.message`。写入结果不确定时先查日志再回读记录。详见[实现逻辑与错误处理](../development/implementation.md)。
+4. 失败时查看 `error.code` 和 `error.message`。写入结果不确定时先查日志再回读记录。详见[操作日志与异常恢复](../development/implementation/recovery.md)。

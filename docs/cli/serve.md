@@ -41,4 +41,4 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 ## 实现方式与注意事项
 
-`cli.py` 加载配置并创建记录服务，`server.py` 注册六个工具，再通过 stdio 处理请求。服务启动时读取配置，修改 TOML 后需重启对应的服务进程。接入在线表格时还需准备[已登录的专用浏览器](../workbooks/excel-online.md)。
+`cli.py` 加载配置并创建记录服务，`server.py` 注册六个工具，再通过 stdio 处理请求。服务启动时读取配置，修改 TOML 后需重启对应的服务进程。接入在线表格时还需准备[Excel Online 浏览器配置](../workbooks/excel-online.md)。

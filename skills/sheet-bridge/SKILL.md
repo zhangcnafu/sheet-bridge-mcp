@@ -9,9 +9,9 @@ description: 通过 SheetBridge MCP 查询已配置的工作簿、检查表头�
 
 ## 定位与查询
 
-1. `list_workbooks` 列出配置的 ID。按任务选定 `workbook_id` 和 `sheet_id`，目标不明确时先核实，不默认选择第一张表。
-2. `inspect_workbook` 确认字段键、唯一键、额外必填项、允许值和扫描边界。列映射或表头不一致时停止。工具使用字段键，不传列号、URL 或 DOM 选择器。
-3. `read_rows` 用 `filters` 精确匹配多个条件。需要查重或确认唯一性时，传回 `next_row` 作为下次 `start_row`，直至为空。不能推断配置范围外没有记录。
+1. 目标和规则已明确时可直接查询，不重复请求元数据。ID 未知时用 `list_workbooks` 列出配置。按任务选定 `workbook_id` 和 `sheet_id`，目标不明确时先核实，不默认选择第一张表。
+2. 结构不明确或发生变化时，用 `inspect_workbook` 确认字段键、唯一键、额外必填项、允许值和扫描边界。列映射或表头不一致时停止。工具使用字段键，不传列号、URL 或 DOM 选择器。
+3. `read_rows` 用 `filters` 精确匹配多个条件，用 `fields` 只返回所需的键、原值和核对字段。需要查重或确认唯一性时，传回 `next_row` 作为下次 `start_row`，直至为空。不能推断配置范围外没有记录。
 
 ## 新增与更新
 

@@ -32,7 +32,12 @@ sheet-bridge-mcp/
 │  └─ adapters/              # 平台适配层，负责单元格读写与保存
 │     ├─ base.py             # SheetSession 协议，定义读、写、保存操作
 │     ├─ local_json.py       # local_json → 本地 JSON 文件
-│     └─ excel_web.py        # excel_web → 浏览器中的 Excel Online
+│     └─ excel_web/         # Excel Online 适配器
+│        ├─ __init__.py      # 导出 BrowserManager
+│        ├─ browser.py       # 无头浏览器、页面复用与空闲释放
+│        ├─ session.py       # 工作表选择、单元格定位、保存确认
+│        ├─ reader.py        # 区域读取与查找
+│        └─ writer.py        # 公式栏和下拉菜单写入
 ├─ config/
 │  ├─ local-json.example.toml   # 本地 JSON 示例，默认配置
 │  ├─ excel-web.example.toml    # Excel Online 配置模板
@@ -49,8 +54,9 @@ sheet-bridge-mcp/
 ├─ scripts/
 │  ├─ start-browser.ps1     # 启动专用登录浏览器
 │  ├─ check-mcp.py          # MCP 协议联调
-│  └─ check-browser.py      # Scrapling 适配器本地联调
+│  └─ check-browser.py      # 隔离的浏览器联调
 ├─ tests/
+│  ├─ test_excel_web.py     # 区域完整性、查找结果与浏览器默认配置
 │  ├─ test_records.py       # 关键记录读写行为检查
 │  └─ fixtures/
 │     └─ excel-editor.html  # 本地 Excel 编辑控件模拟页面
@@ -74,18 +80,22 @@ sheet-bridge-mcp/
 
 ### 平台适配层
 
-**记录服务决定改哪一行、哪些字段，适配层负责在目标平台上读写和保存。** `SheetBridge._open()` 根据工作簿的 `provider` 选择一个适配器。两个适配器都实现 `adapters/base.py` 中的 `SheetSession` 协议。
+**记录服务决定改哪一行、哪些字段，适配层负责在目标平台上读写和保存。** `SheetBridge._with_sheet()` 根据工作簿的 `provider` 选择一个适配器。两个适配器都实现 `adapters/base.py` 中的 `SheetSession` 协议。
 
-| 操作 | `local_json.py` · 本地 JSON | `excel_web.py` · Excel Online |
+| 操作 | `local_json.py` · 本地 JSON | `excel_web/` · Excel Online |
 | --- | --- | --- |
-| 打开工作表 | `open_json_sheet()` 按表名打开本地副本 | `open_excel_sheet()` 连接已登录的浏览器，选择工作表 |
+| 打开工作表 | `open_json_sheet()` 按表名打开本地副本 | `BrowserManager.run()` 复用页面，选择工作表 |
 | `read_cell()` | 按行列取值 | 定位单元格，读取公式栏 |
-| `write_cell()` | 更新内存中的单元格 | 通过公式栏提交修改 |
-| `flush()` | 写入临时文件，再替换数据文件 | 等待 Excel 确认保存，清除读取缓存 |
+| `read_range()` | 读取矩形区域 | 在页面内获取区域文本，验证行列数 |
+| `find()` | 按列精确匹配 | 批量筛选候选行，必要时使用 Excel 查找 |
+| `write_cell()` | 更新内存中的单元格 | 通过公式栏或下拉菜单提交修改 |
+| `flush()` | 写入临时文件，再替换数据文件 | 等待 Excel 确认保存 |
 
 例如，把任务状态从 `Todo` 改为 `Done` 时，`service.py` 按唯一键找到任务，核对原状态并确定状态列。选中的适配器写入 `Done` 并保存，记录服务再通过该适配器回读整行，核验结果。
 
 在已有平台上[增加工作簿或工作表](../workbooks/multiple.md)只需调整配置。接入新平台时，参见[平台适配器接入步骤](./adapters.md#接入新平台)。
+
+表格会话在本机完成定位和筛选。浏览器的操作次数影响耗时，模型接收的工具参数和结果影响 [Token 消耗](./token-usage.md)。
 
 ## 技术栈与扩展
 
@@ -95,7 +105,7 @@ sheet-bridge-mcp/
 | Typer | 解析 CLI 子命令、选项和工具名，生成命令行帮助 |
 | MCP SDK | 注册工具并返回结构化结果 |
 | FileLock、SQLite | 协调本机写入，按请求编号保存执行记录 |
-| Scrapling | 使用本机专用浏览器访问 Excel Online |
+| Playwright | 管理 Chrome、连接本机 CDP，操作 Excel Online |
 | VitePress、Vue、pnpm | 项目文档和交互式架构图 |
 
 接入新表格时先改[工作簿配置](../workbooks/configuration.md)。更换平台时实现[适配器](./adapters.md)。通用操作步骤放在 [sheet-bridge Skill](../skills/sheet-bridge.md)，发布、测试等业务条件由调用方维护。
