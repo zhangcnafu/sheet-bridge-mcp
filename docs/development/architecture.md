@@ -12,7 +12,7 @@ import ArchitectureMap from '../.vitepress/theme/ArchitectureMap.vue'
 
 ## 一次写入如何完成
 
-1. **入口**　MCP 请求经 `server.py` 转交，终端的 `call` 命令由 `cli.py` 直接处理。两条路径都调用 `SheetBridge.append_record()` 或 `SheetBridge.update_record()`。
+1. **入口**　MCP 请求经 `server.py` 转交，终端的 `call` 命令由 `cli.py` 直接处理。两条路径都调用 `SheetBridge` 的 `append_record`、`update_record` 或 [batch_update_records](../tools/batch-update-records.md)。
 2. **配置**　`config.py` 验证 TOML，按工作簿和工作表 ID 提供列映射、唯一键和允许值。`service.py` 锁定同一工作簿并核对实际表头。
 3. **写入**　记录服务检查请求编号、目标行和原值，将待写信息存入 `journal.py` 管理的 SQLite 日志。适配器只写入变化的字段。
 4. **核验**　适配器保存后，服务重新读取整行已映射字段。与预期一致才记为 `verified`。失败时通过 [get_operation](../tools/get-operation.md) 核对现场。
@@ -24,9 +24,10 @@ sheet-bridge-mcp/
 ├─ src/sheet_bridge/
 │  ├─ __init__.py            # 包版本
 │  ├─ cli.py                 # Typer 统一入口，分发 serve、call、check
-│  ├─ server.py              # 注册六个 MCP 工具，通过 stdio 接收请求
+│  ├─ server.py              # 注册七个 MCP 工具，通过 stdio 接收请求
 │  ├─ config.py              # TOML 加载、配置验证、路径解析
-│  ├─ service.py             # 包含 6 个工具方法
+│  ├─ service.py             # 包含 7 个工具方法
+│  ├─ batch.py               # 批量定位、原值校验、回读与汇总
 │  ├─ journal.py             # SQLite 请求幂等及写入状态
 │  ├─ errors.py              # 面向调用者的稳定错误码
 │  └─ adapters/              # 平台适配层，负责单元格读写与保存
@@ -53,6 +54,7 @@ sheet-bridge-mcp/
 │  └─ mcp.json               # 通用 MCP 客户端配置示例
 ├─ scripts/
 │  ├─ start-browser.ps1     # 启动专用登录浏览器
+│  ├─ check-batch.py        # 独立工作簿批量更新及 Token 实测
 │  ├─ check-mcp.py          # MCP 协议联调
 │  └─ check-browser.py      # 隔离的浏览器联调
 ├─ tests/
@@ -67,7 +69,7 @@ sheet-bridge-mcp/
 │  ├─ getting-started.md    # 安装与配置
 │  ├─ client.md             # MCP 客户端接入
 │  ├─ workbooks/            # 配置与工作簿接入
-│  ├─ tools/                # 工具总览与六篇工具说明
+│  ├─ tools/                # 工具总览与七篇工具说明
 │  ├─ cli/                  # 命令总览与三个子命令的用法
 │  ├─ skills/               # 通用 Skill 使用指南
 │  └─ development/          # 架构、实现、适配器与测试

@@ -9,7 +9,7 @@ hero:
       text: 运行离线示例
       link: /getting-started
     - theme: alt
-      text: 查看六个工具
+      text: 查看七个工具
       link: /tools/
 features:
   - title: 接入工作簿

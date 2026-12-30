@@ -7,7 +7,7 @@ SheetBridge 将 AI 客户端发出的表格请求转换为可核验的记录操�
 | 目标 | 入口 |
 | --- | --- |
 | 第一次运行，先试一张本地表 | [安装与配置](./getting-started.md) |
-| 在 Codex 或其他客户端使用六个工具 | [MCP 客户端接入](./client.md) |
+| 在 Codex 或其他客户端使用七个工具 | [MCP 客户端接入](./client.md) |
 | 连接 SharePoint 工作簿 | [Excel Online 接入](./workbooks/excel-online.md) |
 | 查看参数、响应与错误处理 | [MCP 工具总览](./tools/index.md) |
 | 在终端检查配置、启动服务或直接调用工具 | [CLI 命令总览](./cli/index.md) |

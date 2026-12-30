@@ -33,7 +33,7 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 > 用 SheetBridge 列出工作簿，检查 demo 的 tasks 表并返回字段键和唯一键。不要写入。
 
-应看到四个字段键 `title`、`status`、`owner`、`note`，唯一键为 `title`。客户端直接提供[六个工具](./tools/index.md)，[通用 Skill](./skills/sheet-bridge.md)可以按需安装。
+应看到四个字段键 `title`、`status`、`owner`、`note`，唯一键为 `title`。客户端直接提供[七个工具](./tools/index.md)，[通用 Skill](./skills/sheet-bridge.md)可以按需安装。
 
 ## 切换到实际工作簿
 

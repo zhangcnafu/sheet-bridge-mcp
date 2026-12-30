@@ -11,6 +11,7 @@ from filelock import FileLock, Timeout
 from sheet_bridge.adapters.base import SheetSession
 from sheet_bridge.adapters.excel_web import BrowserManager
 from sheet_bridge.adapters.local_json import open_json_sheet
+from sheet_bridge.batch import run_batch
 from sheet_bridge.config import Settings, SheetProfile
 from sheet_bridge.errors import BridgeError
 from sheet_bridge.journal import Journal
@@ -128,20 +129,56 @@ class SheetBridge:
             cells = session.read_range(top, left, min(top + 255, end), right)
             yield from enumerate(cells, top)
 
-    def _matching(self, session, columns, start, end, where, *, use_find=True):
-        # A nonempty exact filter can use Excel Find or a single-column batch.
+    def _matching(self, session, columns, start, end, where, *, by_key=True, fields=None):
         key = next((k for k, value in where.items() if value), None)
-        if key and use_find:
+        if not key:
+            # Empty filters need every mapped column to distinguish blank rows.
+            left = min(columns.values())
+            for row, cells in self._blocks(session, start, end, left, max(columns.values())):
+                values = {k: cells[col - left] for k, col in columns.items()}
+                if any(values.values()) and all(values[k] == v for k, v in where.items()):
+                    yield row, values
+            return
+
+        needed = {k: columns[k] for k in dict.fromkeys([*(fields or columns), *where])}
+        if by_key:
             for row in session.find(columns[key], where[key], start, end):
-                values = self._row(session, columns, row)
+                values = self._row(session, needed, row)
                 if all(values[k] == v for k, v in where.items()):
                     yield row, values
             return
-        left = min(columns.values())
-        for row, cells in self._blocks(session, start, end, left, max(columns.values())):
-            values = {k: cells[col - left] for k, col in columns.items()}
-            if any(values.values()) and all(values[k] == v for k, v in where.items()):
-                yield row, values
+
+        # First pass reads only the filter column. Stop at a page boundary.
+        col = columns[key]
+        for top in range(start, end + 1, 256):
+            bottom = min(top + 255, end)
+            try:
+                grid = session.read_range(top, col, bottom, col)
+            except BridgeError as exc:
+                if exc.code != "RANGE_UNAVAILABLE" or getattr(session, "bulk", True):
+                    raise
+                yield from self._matching(session, columns, top, end, where, fields=fields)
+                return
+            hits = [r for r, cell in enumerate(grid, top) if cell[0] == where[key]]
+            if len(needed) == 1:
+                for row in hits:
+                    yield row, {key: where[key]}
+                continue
+            # Coalesce nearby hits. Recheck filters because collaborators may sort or edit.
+            left, right = min(needed.values()), max(needed.values())
+            # Many scattered hits would otherwise cost one browser trip per row.
+            # Bound the second pass to at most two spans per 256-row block.
+            gaps = [i for i in range(1, len(hits)) if hits[i] - hits[i - 1] > 4]
+            i = 0
+            while i < len(hits):
+                j = gaps[0] if i == 0 and len(gaps) == 1 else len(hits)
+                block = session.read_range(hits[i], left, hits[j - 1], right)
+                for row in hits[i:j]:
+                    cells = block[row - hits[i]]
+                    values = {k: cells[c - left] for k, c in needed.items()}
+                    if all(values[k] == v for k, v in where.items()):
+                        yield row, values
+                i = j
 
     def inspect_workbook(self, workbook_id: str, sheet_id: str) -> dict:
         def inspect(_, profile, columns):
@@ -191,7 +228,9 @@ class SheetBridge:
             if by_key:
                 # Prefer a discriminating key over broad filters such as status.
                 where = {k: where[k] for k in profile.key_columns} | where
-            for row, values in self._matching(session, columns, start, end, where, use_find=by_key):
+            for row, values in self._matching(
+                session, columns, start, end, where, by_key=by_key, fields=fields
+            ):
                 if fields:
                     values = {key: values[key] for key in fields}
                 rows.append({"row": row, "values": values})
@@ -235,18 +274,39 @@ class SheetBridge:
             expected=expected,
         )
 
-    def _write(
-        self, action, workbook_id, sheet_id, values, request_id, dry_run, match=None, expected=None
-    ):
-        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", request_id):
+    def batch_update_records(
+        self,
+        workbook_id: str,
+        sheet_id: str,
+        updates: list[dict],
+        request_id: str,
+        dry_run: bool = False,
+    ) -> dict:
+        return run_batch(self, workbook_id, sheet_id, updates, request_id, dry_run)
+
+    @staticmethod
+    def _request_payload(request_id, *parts):
+        if not isinstance(request_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.:-]{1,128}", request_id
+        ):
             raise BridgeError(
                 "INVALID_REQUEST_ID", "Use a stable request_id of 1 to 128 simple characters"
             )
-        payload = json.dumps(
-            [action, workbook_id, sheet_id, values, match, expected],
-            ensure_ascii=False,
-            sort_keys=True,
-            allow_nan=False,
+        return json.dumps(parts, ensure_ascii=False, sort_keys=True, allow_nan=False)
+
+    def _apply_changes(self, session, columns, row, before, changes):
+        current = before.copy()
+        for index, (key, value) in enumerate(changes.items()):
+            if index and self._row(session, columns, row) != current:
+                raise BridgeError("ROW_CHANGED", "The record changed before a cell write")
+            session.write_cell(row, columns[key], value)
+            current[key] = value
+
+    def _write(
+        self, action, workbook_id, sheet_id, values, request_id, dry_run, match=None, expected=None
+    ):
+        payload = self._request_payload(
+            request_id, action, workbook_id, sheet_id, values, match, expected
         )
         replay = self.journal.existing(request_id, payload)
         if replay:
@@ -324,12 +384,8 @@ class SheetBridge:
             pending = {**result, "ok": False, "before": before, "after": after}
             self.journal.save(request_id, payload, "writing", pending)
             try:
-                current = before.copy()
-                for index, key in enumerate(result["changed_columns"]):
-                    if index and self._row(session, columns, target_row) != current:
-                        raise BridgeError("ROW_CHANGED", "The record changed between writes")
-                    session.write_cell(target_row, columns[key], normalized[key])
-                    current[key] = normalized[key]
+                changes = {k: normalized[k] for k in result["changed_columns"]}
+                self._apply_changes(session, columns, target_row, before, changes)
                 session.flush()
                 actual = self._row(session, columns, target_row)
                 if actual != after:

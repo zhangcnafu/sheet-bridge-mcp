@@ -183,11 +183,31 @@ def main():
             start = time.perf_counter()
             asyncio.run(check_mcp(bridge))
             print(f"Three MCP reads: {time.perf_counter() - start:.3f}s")
+            pending = bridge.read_rows(
+                "demo", "tasks", {"status": "Done"}, fields=["title", "status"]
+            )
+            assert [r["row"] for r in pending["rows"]] == [141, 202]
+            batch = measure(
+                "batch with conflict",
+                bridge.batch_update_records,
+                [
+                    {
+                        "match": {"title": title},
+                        "expected": {"status": "Done"},
+                        "values": {"status": "Todo"},
+                    }
+                    for title in ("Task 140", "Task 2", "New")
+                ],
+                "test-batch",
+            )
+            assert batch["updated"] == 2 and batch["conflicts"] == 1
+            assert batch["details"][0]["match"] == {"title": "Task 2"}
+            assert not bridge.read_rows("demo", "tasks", {"status": "Done"})["rows"]
             assert loads == ["/"]
             settings.browser.idle_timeout = 1
             settings.workbooks["demo"].url += "native"
             result = measure("native find fallback", bridge.read_rows, match)
-            assert result["rows"][0]["values"]["status"] == "Done"
+            assert result["rows"][0]["values"]["status"] == "Todo"
             assert len(loads) == 2
             time.sleep(2)
             measure("reload after idle", bridge.inspect_workbook)

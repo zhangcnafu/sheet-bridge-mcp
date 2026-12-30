@@ -24,9 +24,10 @@ sheet-bridge [--config <TOML 路径>] call <工具名> [--args '<JSON>' | --args
 | --- | --- | --- |
 | [`list_workbooks`](../tools/list-workbooks.md) | 列出已配置的工作簿和表 | 无需参数 |
 | [`inspect_workbook`](../tools/inspect-workbook.md) | 核对表头和唯一键 | `workbook_id`、`sheet_id` |
-| [`read_rows`](../tools/read-rows.md) | 查询记录 | 两个 ID，可加 `filters`、`limit`、`start_row` |
+| [`read_rows`](../tools/read-rows.md) | 查询记录 | 两个 ID，可加 `filters`、`fields`、`limit`、`start_row` |
 | [`append_record`](../tools/append-record.md) | 新增记录 | 两个 ID、`values`、`request_id` |
 | [`update_record`](../tools/update-record.md) | 更新匹配的记录 | 两个 ID、`match`、`values`、`request_id`，建议加 `expected` |
+| [`batch_update_records`](../tools/batch-update-records.md) | 批量更新并汇总冲突 | 两个 ID、`updates`、`request_id`，可加 `dry_run` |
 | [`get_operation`](../tools/get-operation.md) | 核实写入结果 | 原 `request_id` |
 
 ## 调用示例
@@ -61,6 +62,14 @@ $cfg = 'config/local-json.example.toml'
 uv run sheet-bridge --config $cfg call append_record --args-file examples/append-task.json
 uv run sheet-bridge --config $cfg call update_record --args-file examples/update-task.json
 uv run sheet-bridge --config $cfg call get_operation --args '{"request_id":"demo-read-guide-done-v1"}'
+```
+
+### 批量更新
+
+按[批量示例](../tools/batch-update-records.md)准备 `batch.json`，使用 `dry_run: true` 预览。同一批共用一个请求编号。部分成功时退出码为 1，读取 `updated` 和 `details` 确认实际结果。
+
+```powershell
+uv run sheet-bridge --config config/local-json.example.toml call batch_update_records --args-file batch.json
 ```
 
 ## 返回结果与注意事项

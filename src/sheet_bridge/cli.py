@@ -25,6 +25,7 @@ class Tool(StrEnum):
     READ_ROWS = "read_rows"
     APPEND_RECORD = "append_record"
     UPDATE_RECORD = "update_record"
+    BATCH_UPDATE_RECORDS = "batch_update_records"
     GET_OPERATION = "get_operation"
 
 

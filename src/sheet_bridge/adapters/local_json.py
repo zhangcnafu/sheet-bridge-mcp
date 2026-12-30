@@ -9,6 +9,7 @@ from sheet_bridge.errors import BridgeError
 class JsonSheetSession:
     def __init__(self, path: Path, data: dict, sheet: str):
         self.path = path
+        self.snapshot = None
         self.data = data
         try:
             self.rows = data["sheets"][sheet]
@@ -40,9 +41,14 @@ class JsonSheetSession:
         self.rows[row - 1][column - 1] = value
 
     def flush(self) -> None:
+        # Do not replace an externally edited local copy with a stale in-memory image.
+        current = self.path.read_bytes() if self.path.exists() else None
+        if current != self.snapshot:
+            raise BridgeError("ROW_CHANGED", "Local workbook changed since open")
         temporary = self.path.with_suffix(".pending")
         temporary.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
         temporary.replace(self.path)
+        self.snapshot = self.path.read_bytes()
 
 
 @contextmanager
@@ -50,8 +56,11 @@ def open_json_sheet(workbook: WorkbookProfile, title: str):
     path = Path(workbook.data_file)
     source = path if path.exists() else Path(workbook.seed_file)
     try:
-        data = json.loads(source.read_text(encoding="utf-8"))
+        raw = source.read_bytes()
+        data = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError) as exc:
         raise BridgeError("INVALID_DATA", "Cannot read local example workbook") from exc
     path.parent.mkdir(parents=True, exist_ok=True)
-    yield JsonSheetSession(path, data, title)
+    session = JsonSheetSession(path, data, title)
+    session.snapshot = raw if source == path else None
+    yield session

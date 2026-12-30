@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 
 const viewer = ref()
-const description = 'AI 客户端通过 cli.py 的 serve 命令启动 server.py，终端通过同一个 cli.py 直接调用记录服务。service.py 包含 6 个工具方法，访问工作表时按配置选择本地 JSON 或 Excel Online 适配器。'
+const description = 'AI 客户端通过 cli.py 的 serve 命令启动 server.py，终端通过同一个 cli.py 直接调用记录服务。service.py 包含 7 个工具方法，访问工作表时按配置选择本地 JSON 或 Excel Online 适配器。'
 const nodes = [
   [285, 10, 268, 'AI 客户端', 'Agent · 通用或业务 Skill', 'source'],
   [675, 10, 268, '终端', '命令行操作', 'source'],
@@ -10,7 +10,7 @@ const nodes = [
   [675, 108, 268, 'cli.py', 'sheet-bridge call / check', 'module'],
   [285, 206, 268, 'server.py', 'MCP · stdio', 'module'],
   [138, 312, 242, 'config.py', 'TOML · 表头与唯一键', 'registry'],
-  [480, 312, 296, 'service.py', '包含 6 个工具方法', 'entry'],
+  [480, 312, 296, 'service.py', '包含 7 个工具方法', 'entry'],
   [822, 312, 242, 'journal.py', 'SQLite · 写入状态', 'registry'],
   [285, 494, 312, 'local_json.py', '本地文件读写', 'adapter'],
   [675, 494, 312, 'excel_web/', 'Playwright · 页面复用', 'adapter'],

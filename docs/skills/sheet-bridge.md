@@ -1,6 +1,6 @@
 # 通用表格操作 Skill
 
-`sheet-bridge` 指导 Agent 调用六个 MCP 工具，处理查询、查重、新增、更新和结果核验。已经有业务 Skill 的客户端可以直接调用 MCP，无需重复安装。
+`sheet-bridge` 指导 Agent 调用七个 MCP 工具，处理查询、查重、新增、更新和结果核验。已经有业务 Skill 的客户端可以直接调用 MCP，无需重复安装。
 
 ## 安装与验证
 
@@ -23,9 +23,10 @@ npx skills list -g -a codex
 | 按条件查记录 | `read_rows` 用 `filters` 过滤，`fields` 精简返回，按需继续分页 |
 | 新增记录 | 按完整唯一键查重，确认无匹配后用 `append_record` |
 | 修改记录 | 唯一匹配后用 `update_record`，传入 `expected` 保护原值 |
+| 批量修改 | 先查询并核对范围，按完整唯一键和原值调用 [batch_update_records](../tools/batch-update-records.md)，汇报统计及异常项 |
 | 核实上次操作 | `get_operation` 查询原请求，必要时回读目标行 |
 
-写入成功时返回工作表、行号、变化字段和请求编号。预览与历史重放会单独标明。参见[工具调用示例](../tools/index.md)。
+单条写入成功时返回工作表、行号、变化字段和请求编号。预览与历史重放会单独标明。参见[工具调用示例](../tools/index.md)。
 
 <span id="与-dpackflow-配合"></span>
 

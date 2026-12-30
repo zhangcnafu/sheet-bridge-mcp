@@ -36,7 +36,7 @@ class Journal:
             raise BridgeError(
                 "REQUEST_ID_REUSED", "This request_id belongs to a different operation"
             )
-        if operation["status"] != "verified":
+        if operation["status"] not in ("verified", "completed"):
             raise BridgeError(
                 "OPERATION_UNCERTAIN",
                 "The previous write was not verified. "

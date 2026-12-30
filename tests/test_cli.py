@@ -66,3 +66,26 @@ def test_cli_errors_and_help(cli):
     assert config["error"]["code"] == "INVALID_CONFIG"
     args = json.loads(cli("call", "read_rows", "--args", "{", code=1))
     assert args["error"]["code"] == "INVALID_ARGUMENTS"
+
+
+def test_documented_batch_example_and_partial_exit(cli):
+    for tool, filename in [("append_record", "append-task"), ("update_record", "update-task")]:
+        cli("call", tool, "--args-file", str(ROOT / f"examples/{filename}.json"))
+    page = (ROOT / "docs/tools/batch-update-records.md").read_text(encoding="utf-8")
+    samples = [json.loads(part.split("```")[0]) for part in page.split("```json")[1:]]
+    args, expected = samples
+
+    def batch(code=0):
+        return json.loads(
+            cli("call", "batch_update_records", "--args", json.dumps(args), code=code)
+        )
+
+    assert batch()["would_update"] == 2
+    args["dry_run"] = False
+    assert batch() == expected
+    assert batch()["replayed"]
+    args["request_id"] = "changed"
+    args["updates"][1]["expected"]["owner"] = "Reviewer"
+    args["updates"][1]["values"]["owner"] = "Other"
+    partial = batch(code=1)
+    assert partial["updated"] == partial["conflicts"] == 1

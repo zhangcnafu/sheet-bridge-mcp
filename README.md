@@ -1,6 +1,6 @@
 # SheetBridge MCP
 
-SheetBridge 提供六个表格工具，可通过 MCP 客户端或命令行查询、新增和更新本地 JSON 与 Excel Online 中的记录。通过 TOML 配置工作簿、表头、唯一键和允许值，SheetBridge 负责查重、保存和回读核验。
+SheetBridge 提供七个表格工具，可通过 MCP 客户端或命令行查询、新增和更新本地 JSON 与 Excel Online 中的记录。通过 TOML 配置工作簿、表头、唯一键和允许值，SheetBridge 负责查重、保存和回读核验。
 
 ## 快速开始
 
@@ -25,6 +25,7 @@ uv run sheet-bridge --config config/local-json.example.toml call read_rows --arg
 | [read_rows](docs/tools/read-rows.md) | 精确过滤，分页查询 |
 | [append_record](docs/tools/append-record.md) | 按唯一键查重后追加 |
 | [update_record](docs/tools/update-record.md) | 唯一匹配后按原值更新 |
+| [batch_update_records](docs/tools/batch-update-records.md) | 每批最多 100 条，核对原值并返回汇总与冲突明细 |
 | [get_operation](docs/tools/get-operation.md) | 查询历史写入结果，排查中断 |
 
 查询可使用 `fields` 只返回所需字段，详见 [Token 消耗与优化](docs/development/token-usage.md)。查重只覆盖配置的扫描范围。在线写入可能部分完成，遇到 `OPERATION_UNCERTAIN` 时使用原 `request_id` 查询操作并回读，避免重复新增。

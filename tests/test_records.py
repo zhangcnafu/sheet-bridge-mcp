@@ -221,3 +221,172 @@ def test_change_between_two_writes_does_not_overwrite_other_user(bridge, monkeyp
     assert error.value.code == "OPERATION_UNCERTAIN"
     assert bridge.get_operation("between")["status"] == "uncertain"
     assert calls == [2]
+
+
+def item(title="Existing", old="Todo"):
+    return {"match": {"title": title}, "expected": {"status": old}, "values": {"status": "Done"}}
+
+
+def test_filtered_projection_reads_narrow_ranges(bridge, monkeypatch):
+    from sheet_bridge.adapters.local_json import JsonSheetSession
+
+    original = JsonSheetSession.read_range
+    reads = []
+
+    def track(self, *coords):
+        reads.append(coords)
+        return original(self, *coords)
+
+    monkeypatch.setattr(JsonSheetSession, "read_range", track)
+    assert bridge.read_rows("demo", "tasks", {"status": "Done"})["rows"] == []
+    assert reads[1:] == [(2, 2, 8, 2)]
+    response = bridge.read_rows("demo", "tasks", {"status": "Todo"}, fields=["title"])
+    assert reads[-2:] == [(2, 2, 8, 2), (2, 1, 2, 2)]
+    assert response["rows"] == [{"row": 2, "values": {"title": "Existing"}}]
+    assert not bridge.read_rows("demo", "tasks", {"status": "Todo", "owner": "No"})["rows"]
+
+
+def test_scattered_matches_are_grouped_and_rechecked(bridge, monkeypatch):
+    from sheet_bridge.adapters.local_json import JsonSheetSession
+
+    book = bridge.settings.workbooks["demo"]
+    book.sheets["tasks"].scan_end_row = 301
+    with open(book.seed_file, "w", encoding="utf-8") as stream:
+        json.dump(
+            {
+                "sheets": {
+                    "Tasks": [["Title", "Status", "Owner"]]
+                    + [[str(i), "Todo" if i % 10 == 0 else "Done", "Demo"] for i in range(300)]
+                }
+            },
+            stream,
+        )
+    original = JsonSheetSession.read_range
+    reads = []
+
+    def change(self, *coords):
+        reads.append(coords)
+        cells = original(self, *coords)
+        if coords == (2, 2, 257, 2):
+            self.rows[1][1] = "Done"
+        return cells
+
+    monkeypatch.setattr(JsonSheetSession, "read_range", change)
+    page = bridge.read_rows("demo", "tasks", {"status": "Todo"}, limit=10, fields=["title"])
+    assert [r["values"]["title"] for r in page["rows"]] == [str(i) for i in range(10, 101, 10)]
+    assert reads[1:] == [(2, 2, 257, 2), (2, 1, 252, 2)]
+    assert page["next_row"] == 103
+
+
+def test_batch_preview_partial_and_replay(bridge):
+    bridge.append_record("demo", "tasks", {"title": "Other", "status": "Done"}, "append")
+    args = ("demo", "tasks", [item(), item("Other"), item("Missing")], "batch")
+    preview = bridge.batch_update_records(*args, dry_run=True)
+    assert preview["would_update"] == 1 and not bridge.journal.get("batch")
+    assert bridge.read_rows("demo", "tasks")["rows"][0]["values"]["status"] == "Todo"
+    result = bridge.batch_update_records(*args)
+    assert not result["ok"] and not result["verified"]
+    assert result["updated"] == result["conflicts"] == result["failed"] == 1
+    assert [d["code"] for d in result["details"]] == ["VALUE_CONFLICT", "NOT_FOUND"]
+    assert bridge.get_operation("batch")["status"] == "completed"
+    assert bridge.batch_update_records(*args) == {**result, "replayed": True}
+    with pytest.raises(BridgeError) as err:
+        bridge.batch_update_records("demo", "tasks", [item()], "batch")
+    assert err.value.code == "REQUEST_ID_REUSED"
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        [],
+        [item()] * 101,
+        [item(), item()],
+        [item(), {}],
+        [item(), {**item("Other"), "expected": {"owner": "Demo"}}],
+        [{**item(), "values": {"title": "Replacement"}, "expected": {"title": "Existing"}}],
+        [item(), {**item("Other"), "values": {"status": "bad"}}],
+        [{**item(), "match": {"status": "Todo"}}],
+    ],
+)
+def test_batch_invalid_plan_never_starts(bridge, updates):
+    with pytest.raises(BridgeError):
+        bridge.batch_update_records("demo", "tasks", updates, "bad")
+    assert not bridge.journal.get("bad")
+    assert bridge.read_rows("demo", "tasks")["rows"][0]["values"]["status"] == "Todo"
+
+
+def test_batch_composite_key_duplicate_and_unchanged(bridge):
+    book = bridge.settings.workbooks["demo"]
+    book.sheets["tasks"].key_columns = ["title", "owner"]
+    data = json.loads(open(book.seed_file, encoding="utf-8").read())
+    data["sheets"]["Tasks"].extend([["Existing", "Done", "Demo"], ["Existing", "Done", "Other"]])
+    with open(book.seed_file, "w", encoding="utf-8") as stream:
+        json.dump(data, stream)
+    items = [item(), item(old="Done")]
+    for update, owner in zip(items, ["Demo", "Other"], strict=True):
+        update["match"]["owner"] = owner
+    result = bridge.batch_update_records("demo", "tasks", items, "dup")
+    assert result["unchanged"] == 1 and result["updated"] == 0
+    assert result["details"][0]["code"] == "MATCH_NOT_UNIQUE"
+
+
+def test_batch_sort_after_scan(bridge, monkeypatch):
+    from sheet_bridge.adapters.local_json import JsonSheetSession
+
+    bridge.append_record("demo", "tasks", {"title": "Other", "status": "Todo"}, "append")
+    original = JsonSheetSession.read_range
+
+    def reorder(self, *coords):
+        cells = original(self, *coords)
+        if coords == (2, 1, 8, 1):
+            self.rows[1], self.rows[2] = self.rows[2], self.rows[1]
+        return cells
+
+    monkeypatch.setattr(JsonSheetSession, "read_range", reorder)
+    result = bridge.batch_update_records("demo", "tasks", [item(), item("Other")], "sort")
+    assert result["updated"] == 0 and result["conflicts"] == 2
+    assert all(d["code"] == "ROW_CHANGED" for d in result["details"])
+
+
+def test_batch_concurrent_requests(bridge):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def update(i):
+        return bridge.batch_update_records("demo", "tasks", [item()], f"race-{i}")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(update, range(2)))
+    assert sorted((r["updated"], r["conflicts"]) for r in results) == [(0, 1), (1, 0)]
+
+
+@pytest.mark.parametrize("mode", ["external", "between", "readback"])
+def test_batch_uncertain_blocks_replay(bridge, monkeypatch, mode):
+    from sheet_bridge.adapters.local_json import JsonSheetSession
+
+    original = JsonSheetSession.write_cell
+
+    def edit(self, row, column, value):
+        original(self, row, column, value)
+        if mode == "external":
+            self.path.write_text("external edit", encoding="utf-8")
+        elif mode == "between":
+            original(self, row, 3, "changed")
+        else:
+            original(self, row, column, "unexpected")
+
+    monkeypatch.setattr(JsonSheetSession, "write_cell", edit)
+    update = item()
+    if mode == "between":
+        update["expected"]["owner"] = "Demo"
+        update["values"]["owner"] = "New"
+    for _ in range(2):
+        with pytest.raises(BridgeError) as err:
+            bridge.batch_update_records("demo", "tasks", [update], "uncertain")
+        assert err.value.code == "OPERATION_UNCERTAIN"
+    log = bridge.get_operation("uncertain")
+    assert log["status"] == "uncertain"
+    assert log["result"]["attempted_rows"] == [2]
+    assert log["result"]["cause"] == ("READBACK_FAILED" if mode == "readback" else "ROW_CHANGED")
+    if mode == "external":
+        with open(bridge.settings.workbooks["demo"].data_file, encoding="utf-8") as stream:
+            assert stream.read() == "external edit"

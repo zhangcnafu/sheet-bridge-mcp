@@ -12,4 +12,6 @@
 2. **定位分支。** DpackFlow 通过 SheetBridge MCP 检查 `release` 工作簿的 `sd` 工作表，按分支名查找记录。没有匹配项或匹配多行时，先核实目标。
 3. **更新并核验。** 确认生产部署成功后，DpackFlow 调用 [`update_record`](../tools/update-record.md)，带上原值，一次写入“发布完毕”、实际发布日期和完整 Tag。SheetBridge 保存并回读，核验成功后，DpackFlow 汇报工作表、行号和变更字段。
 
+多条分支一起回填时，先按状态查询，逐条核对实际部署清单，再把确认成功的记录按工作表分组，调用 [批量更新](../tools/batch-update-records.md)。每条带上分支名、状态、发布日期和 Tag 的原值。对冲突分支单独核实，详见[场景实测](../development/token-usage.md#场景实测)。
+
 这个示例使用 SD 后端工作表。前端按页面和签入版本号定位，发布后保留原签入版本号。具体填写条件以 DpackFlow 的工作表规则为准。

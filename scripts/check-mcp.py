@@ -16,7 +16,7 @@ from sheet_bridge.service import SheetBridge
 async def verify(target, label):
     async with Client(target) as client:
         tools = await client.list_tools()
-        assert len(tools.tools) == 6
+        assert len(tools.tools) == 7
         assert all(tool.output_schema for tool in tools.tools)
         result = await client.call_tool("list_workbooks", {})
         assert not result.is_error and result.structured_content["ok"]
@@ -25,6 +25,23 @@ async def verify(target, label):
             {"workbook_id": "demo", "sheet_id": "tasks", "fields": ["title"], "limit": 1},
         )
         assert rows.structured_content["rows"][0]["values"] == {"title": "Try SheetBridge"}
+        preview = await client.call_tool(
+            "batch_update_records",
+            {
+                "workbook_id": "demo",
+                "sheet_id": "tasks",
+                "request_id": "probe",
+                "dry_run": True,
+                "updates": [
+                    {
+                        "match": {"title": "Try SheetBridge"},
+                        "expected": {"status": "Todo"},
+                        "values": {"status": "Done"},
+                    }
+                ],
+            },
+        )
+        assert preview.structured_content["would_update"] == 1
         print(
             label,
             {"tools": [tool.name for tool in tools.tools], "result": result.structured_content},

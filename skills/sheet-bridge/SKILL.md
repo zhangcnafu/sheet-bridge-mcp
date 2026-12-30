@@ -18,11 +18,12 @@ description: 通过 SheetBridge MCP 查询已配置的工作簿、检查表头�
 - 根据用户或业务规则取得值。选项列表说明允许填什么，不决定应当填什么。缺少关键值或匹配不唯一时核实。
 - 新增前按完整唯一键查重。没有匹配且用户需要新增时，用 `append_record` 传入 `values`，包含唯一键和必填字段。不要把未匹配的更新请求转为新增。
 - 更新时用 `update_record`，`match` 包含完整唯一键。`values` 仅传变动字段，`expected` 带上对应原值。行号只用于反馈，不能代替唯一键。遇到 `VALUE_CONFLICT` 或 `ROW_CHANGED` 时重新读取，核对后再决定。
+- 同一工作表的多条更新先用 `read_rows` 按条件筛选，读完分页，按完整唯一键核定本次范围。使用 `batch_update_records`，每批 1～100 项、独立编号。`updates` 每项用 `match` 只传完整唯一键、`values` 传新值、`expected` 传全部待改字段的原值，不修改唯一键。预览汇报 `would_update`。正式调用汇报 `updated`、`unchanged`、`conflicts` 和 `failed`，仅列异常项；`ok=false` 且有 `details` 时保留已核验结果，只复核异常键。
 - 每次逻辑写入指定唯一、稳定的 `request_id`，使用 1～128 位字母、数字、点、冒号、下划线或连字符。重试时沿用编号与相同参数。要求预览时用新请求 `dry_run=true`，说明行号与变化，不报告已保存。
-- 仅在 `verified=true` 时报告写入成功，给出工作簿、工作表、行号、变更字段和请求编号。`replayed=true` 表示历史结果，需要当前值时重新查表。
+- 单条更新和新增仅在 `verified=true` 时报告写入成功，给出工作簿、工作表、行号、变更字段和请求编号。`replayed=true` 表示历史结果，需要当前值时重新查表。
 
 ## 处理不确定结果
 
-超时或收到 `OPERATION_UNCERTAIN` 时，先用原编号查询 `get_operation`。`writing` 或 `uncertain` 时，按唯一键回读并对比 `before` 和 `after`，说明已确认和待核实的差异。不要换编号自动重发，不假设已回滚。找不到日志时先核对编号和服务的状态目录。
+超时或收到 `OPERATION_UNCERTAIN` 时，先用原编号查询 `get_operation`。`writing` 或 `uncertain` 时，按唯一键回读并对比 `before` 和 `after`（批量请求核对 `updates` 中的原值和目标值），说明已确认和待核实的差异。不要换编号自动重发，不假设已回滚。找不到日志时先核对编号和服务的状态目录。
 
 MCP 不可用、未登录或无编辑权限时，说明阻塞点，保留待执行内容。不要绕开工具直接操作网页写表。

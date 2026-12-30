@@ -13,7 +13,7 @@
 
 ## Excel Online 适配器
 
-`adapters/excel_web/` 封装页面操作。`__init__.py` 导出 `BrowserManager`，服务对外仍提供六个工具。
+`adapters/excel_web/` 封装页面操作。`__init__.py` 导出 `BrowserManager`，服务对外提供七个工具。
 
 - [浏览器与会话](./implementation/session.md)　`browser.py` 管理工作线程、专用浏览器和页面生命周期。`session.py` 负责选表、定位和确认保存。
 - [查询与快速定位](./implementation/query.md)　`reader.py` 负责矩形读取、解析及精确查找。只有能确认范围完整时才返回数据。

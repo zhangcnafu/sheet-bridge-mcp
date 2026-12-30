@@ -91,6 +91,21 @@ def create_server(bridge: SheetBridge | None = None) -> MCPServer:
         )
 
     @server.tool()
+    async def batch_update_records(
+        workbook_id: str,
+        sheet_id: str,
+        updates: list[dict[str, dict[str, Scalar]]],
+        request_id: str,
+        dry_run: bool = False,
+    ) -> ToolResponse:
+        """Update 1-100 records. Each item needs match (full key), values and expected
+        (old value for every changed field). Skip conflicts. Check details and uncertain
+        results before retrying. Use a stable request_id for the whole batch."""
+        return await call(
+            service.batch_update_records, workbook_id, sheet_id, updates, request_id, dry_run
+        )
+
+    @server.tool()
     async def get_operation(request_id: str) -> ToolResponse:
         """Inspect a prior write, especially an uncertain operation. Does not write or retry."""
         return await call(service.get_operation, request_id)

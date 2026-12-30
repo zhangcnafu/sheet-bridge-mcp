@@ -34,6 +34,7 @@ const sidebar = [
       { text: 'read_rows · 查询记录', link: '/tools/read-rows' },
       { text: 'append_record · 新增记录', link: '/tools/append-record' },
       { text: 'update_record · 更新记录', link: '/tools/update-record' },
+      { text: 'batch_update_records · 批量更新', link: '/tools/batch-update-records' },
       { text: 'get_operation · 查询操作结果', link: '/tools/get-operation' }
     ]
   },

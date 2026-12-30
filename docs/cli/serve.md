@@ -1,6 +1,6 @@
 # sheet-bridge serve · 启动服务
 
-启动 MCP 服务，让客户端通过标准输入和标准输出（stdio）调用[六个表格工具](../tools/index.md)。通常由客户端启动并管理该进程。
+启动 MCP 服务，让客户端通过标准输入和标准输出（stdio）调用[七个表格工具](../tools/index.md)。通常由客户端启动并管理该进程。
 
 ## 用法
 
@@ -41,4 +41,4 @@ args = ["--directory", "D:/dev/YMH-Ohter/sheet-bridge-mcp", "run", "sheet-bridge
 
 ## 实现方式与注意事项
 
-`cli.py` 加载配置并创建记录服务，`server.py` 注册六个工具，再通过 stdio 处理请求。服务启动时读取配置，修改 TOML 后需重启对应的服务进程。接入在线表格时还需准备[Excel Online 浏览器配置](../workbooks/excel-online.md)。
+`cli.py` 加载配置并创建记录服务，`server.py` 注册七个工具，再通过 stdio 处理请求。服务启动时读取配置，修改 TOML 后需重启对应的服务进程。接入在线表格时还需准备[Excel Online 浏览器配置](../workbooks/excel-online.md)。

@@ -48,4 +48,4 @@
 
 ## 注意事项
 
-`verified` 表示当时核验通过。`writing` 可能仍在执行，也可能中途退出。`uncertain` 表示可能只写入了部分字段。后两种情况都要核对日志中的 `before`、`after` 和当前行。`OPERATION_NOT_FOUND` 时先检查编号和状态目录，预览不会产生新日志。
+`verified` 表示当时核验通过。`writing` 可能仍在执行，也可能中途退出。`uncertain` 表示可能只写入了部分字段。后两种情况都要核对原值、目标值和当前行。批量中断时查看 `updates`，逐个唯一键复核。批量结果为 `completed` 时，部分条目已跳过，见 [批量更新](./batch-update-records.md)。`OPERATION_NOT_FOUND` 时先检查编号和状态目录，预览不会产生新日志。
